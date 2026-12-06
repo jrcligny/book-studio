@@ -1,0 +1,1238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jrcligny/book-studio/blob/main/docs/annotations/annotation-event.schema.json",
+  "title": "Review annotation event",
+  "description": "One event of the annotation service (docs/annotations/SPEC.md). Events are stored in the 'events' table of Postgres, the source of truth; this schema is the contract for the 'payload' column and for the lines of a JSONL export. Who may write which type is enforced here (actor kinds, and 'on_behalf_of' for every AI action). An AI never writes resolved, triaged or reopened: it may only comment and record a verdict, optionally with a proposed resolution SHA (SPEC section 11.6). Category membership is not checked here: the service checks it against the book's resolved category list (SPEC section 6.1).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "annotation_id",
+    "type",
+    "ts",
+    "actor"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "event_id": {
+      "$ref": "#/$defs/ulid"
+    },
+    "annotation_id": {
+      "$ref": "#/$defs/ulid"
+    },
+    "type": {
+      "enum": [
+        "created",
+        "commented",
+        "reanchored",
+        "status_changed",
+        "resolved",
+        "reopened",
+        "triaged"
+      ]
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339, in UTC (Z suffix). Time of the decision or observation, set by the service. Informational: 'seq' defines the order."
+    },
+    "actor": {
+      "$ref": "#/$defs/actor"
+    },
+    "on_behalf_of": {
+      "$ref": "#/$defs/on_behalf_of"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Position in the append-only events table (SPEC section 4). Assigned by the database on insert; present in exports, absent from the stored payload."
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the row was inserted. Usually equal to 'ts'; it can lag if a write is retried. Present in exports, absent from the stored payload."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "created"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/created"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "commented"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/commented"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reanchored"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/reanchored"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "status_changed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/status_changed"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "resolved"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/resolved"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reopened"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/reopened"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "triaged"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/triaged"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "triaged"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "human"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "resolved"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "human"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reopened"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "human"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reanchored"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "service",
+                  "human"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "actor": {
+            "properties": {
+              "kind": {
+                "const": "ai"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "required": [
+          "actor"
+        ]
+      },
+      "then": {
+        "required": [
+          "on_behalf_of"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "on_behalf_of"
+          ]
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "ulid": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "md_path": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[^/]+\\.md$",
+      "description": "Source file path from the repository root, e.g. fondamentaux-machine-learning/03-ch02.md."
+    },
+    "book": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "actor": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "human",
+            "ai",
+            "service"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Actor id. A human: the GitHub login the Access identity maps to. An AI: the name of the machine principal. The service: 'annotation-service'. Set by the service from the authenticated principal (SPEC section 14.3), never by a client."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact model identifier. Required when kind = ai."
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ai"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "model"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "on_behalf_of": {
+      "type": "object",
+      "description": "The human accountable for an action performed by an AI. Required exactly when actor.kind = ai; forbidden otherwise (SPEC section 14.3).",
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "human"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Actor id of the human, as in actor.id of that person's own events."
+        }
+      },
+      "additionalProperties": false
+    },
+    "quote_selector": {
+      "type": "object",
+      "description": "W3C Web Annotation TextQuoteSelector: the authoritative hunk (exact segment plus context). Text is copied from the (French) book source. prefix and suffix follow SPEC section 5.1 (up to CONTEXT_MAX code points).",
+      "required": [
+        "type",
+        "exact",
+        "prefix",
+        "suffix"
+      ],
+      "properties": {
+        "type": {
+          "const": "TextQuoteSelector"
+        },
+        "exact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "suffix": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "position_selector": {
+      "type": "object",
+      "description": "W3C Web Annotation TextPositionSelector, an optional hint only (SPEC section 5.1). Never authoritative: used to speed up a search or as a last tie-breaker, never to accept a match by itself. Offsets in Unicode code points on the normalized .md source (UTF-8, NFC, LF line endings) at base_sha. end is exclusive. The tools/reader source map works in UTF-16 and must be converted before writing. The field may be omitted.",
+      "required": [
+        "type",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "type": {
+          "const": "TextPositionSelector"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "heading_path": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Enclosing Markdown headings, from # to the deepest, plain text without the hash signs."
+    },
+    "passage_target": {
+      "type": "object",
+      "required": [
+        "kind",
+        "source",
+        "selector"
+      ],
+      "properties": {
+        "kind": {
+          "const": "passage"
+        },
+        "source": {
+          "$ref": "#/$defs/md_path"
+        },
+        "selector": {
+          "type": "object",
+          "required": [
+            "quote"
+          ],
+          "properties": {
+            "quote": {
+              "$ref": "#/$defs/quote_selector"
+            },
+            "position": {
+              "$ref": "#/$defs/position_selector"
+            },
+            "heading_path": {
+              "$ref": "#/$defs/heading_path"
+            }
+          },
+          "additionalProperties": false,
+          "description": "quote is required (the hunk). position is optional and must be ignored as a source of truth."
+        }
+      },
+      "additionalProperties": false
+    },
+    "section_target": {
+      "type": "object",
+      "required": [
+        "kind",
+        "source",
+        "heading_path"
+      ],
+      "properties": {
+        "kind": {
+          "const": "section"
+        },
+        "source": {
+          "$ref": "#/$defs/md_path"
+        },
+        "heading_path": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/heading_path"
+            },
+            {
+              "minItems": 1
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "chapter_target": {
+      "type": "object",
+      "required": [
+        "kind",
+        "source"
+      ],
+      "properties": {
+        "kind": {
+          "const": "chapter"
+        },
+        "source": {
+          "$ref": "#/$defs/md_path"
+        }
+      },
+      "additionalProperties": false
+    },
+    "book_target": {
+      "type": "object",
+      "required": [
+        "kind",
+        "book"
+      ],
+      "properties": {
+        "kind": {
+          "const": "book"
+        },
+        "book": {
+          "$ref": "#/$defs/book"
+        }
+      },
+      "additionalProperties": false
+    },
+    "file_target": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/passage_target"
+        },
+        {
+          "$ref": "#/$defs/section_target"
+        },
+        {
+          "$ref": "#/$defs/chapter_target"
+        }
+      ]
+    },
+    "created": {
+      "properties": {
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "scope": {
+          "enum": [
+            "passage",
+            "section",
+            "chapter",
+            "book",
+            "cross_chapter"
+          ]
+        },
+        "target": {},
+        "targets": {},
+        "category": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Category id from the book's resolved category list (annotations/categories.base.yml + <book>/annotation-categories.yml). Membership is checked by the service, not by this schema."
+        },
+        "action": {
+          "enum": [
+            "rewrite",
+            "replace",
+            "expand",
+            "condense",
+            "remove",
+            "add_example",
+            "move",
+            "verify",
+            "decide"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "major",
+            "minor",
+            "nit"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Editorial remark. May be written in French."
+        },
+        "acceptance_criteria": {
+          "type": "string",
+          "minLength": 1
+        },
+        "suggested_text": {
+          "type": "string"
+        },
+        "style_rule": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*/STYLE\\.md(#[a-z0-9-]+)?$",
+          "description": "STYLE.md rule concerned, e.g. fondamentaux-machine-learning/STYLE.md#listes."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "uniqueItems": true
+        },
+        "supersedes": {
+          "$ref": "#/$defs/ulid"
+        }
+      },
+      "required": [
+        "base_sha",
+        "scope",
+        "category",
+        "action",
+        "severity",
+        "body"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "passage"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/passage_target"
+              }
+            },
+            "not": {
+              "required": [
+                "targets"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "section"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/section_target"
+              }
+            },
+            "not": {
+              "required": [
+                "targets"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "chapter"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/chapter_target"
+              }
+            },
+            "not": {
+              "required": [
+                "targets"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "book"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/book_target"
+              }
+            },
+            "not": {
+              "required": [
+                "targets"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "cross_chapter"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "targets"
+            ],
+            "properties": {
+              "targets": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "$ref": "#/$defs/file_target"
+                }
+              }
+            },
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "replace"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "suggested_text"
+            ]
+          }
+        }
+      ]
+    },
+    "commented": {
+      "properties": {
+        "body": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reply_to": {
+          "$ref": "#/$defs/ulid"
+        },
+        "verdict": {
+          "enum": [
+            "addressed",
+            "partially_addressed",
+            "not_addressed",
+            "needs_human"
+          ],
+          "description": "Reserved for rewrite reports and the AI judge."
+        },
+        "batch_id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "commit_sha": {
+          "$ref": "#/$defs/sha",
+          "description": "Informational: a branch commit that may disappear on squash merge. Not a resolution SHA."
+        },
+        "proposed_resolved_in_sha": {
+          "$ref": "#/$defs/sha",
+          "description": "Optional default-branch SHA proposed for a later human resolution (SPEC section 11.6). Does not change status. Allowed only when verdict is present. The service checks that the SHA is on the default branch's history; a human must still write the resolved event."
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "proposed_resolved_in_sha"
+            ]
+          },
+          "then": {
+            "required": [
+              "verdict"
+            ]
+          }
+        }
+      ]
+    },
+    "reanchored": {
+      "properties": {
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "previous_base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "anchor_state": {
+          "enum": [
+            "exact",
+            "drifted",
+            "orphaned"
+          ]
+        },
+        "method": {
+          "enum": [
+            "exact",
+            "whitespace",
+            "disambiguated",
+            "fuzzy",
+            "rename",
+            "deleted",
+            "manual",
+            "apply",
+            "ambiguous"
+          ]
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "target_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For cross_chapter: index of the re-anchored target."
+        },
+        "target": {
+          "$ref": "#/$defs/file_target"
+        },
+        "needs_triage": {
+          "type": "boolean",
+          "description": "True when a human must choose keep, modify or resolve (SPEC §9.7). Depends on the scope: a rewritten passage requests triage; a section, chapter or book requests it only when its identity changes, never on ordinary body edits. Never inferred from the score alone."
+        },
+        "surrounding": {
+          "enum": [
+            "unchanged",
+            "changed"
+          ],
+          "description": "Whether the annotation's zone body changed outside the exact quote, after whitespace normalization (SPEC §9.7). For a passage, a changed enclosing block requests triage. For a section, chapter or book, a changed body is recorded but does not by itself request triage; identity changes (heading, file, book title) do."
+        },
+        "triage_skip": {
+          "const": "ai_batch",
+          "description": "Set when needs_triage is false despite a changed or drifted passage because the rewrite is the AI batch that addresses this annotation (SPEC §9.8). Easy to drop: ignore this field and treat the event as needing triage."
+        }
+      },
+      "required": [
+        "base_sha",
+        "anchor_state",
+        "method",
+        "needs_triage"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "anchor_state": {
+                "enum": [
+                  "exact",
+                  "drifted"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target",
+              "score"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "anchor_state": {
+                "const": "orphaned"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "triage_skip": {
+                "const": "ai_batch"
+              }
+            },
+            "required": [
+              "triage_skip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "needs_triage": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "status_changed": {
+      "properties": {
+        "from": {
+          "enum": [
+            "open",
+            "in_progress"
+          ]
+        },
+        "to": {
+          "enum": [
+            "open",
+            "in_progress"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "batch_id": {
+          "$ref": "#/$defs/ulid"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "resolved": {
+      "properties": {
+        "resolution_type": {
+          "enum": [
+            "fixed",
+            "wontfix",
+            "obsolete",
+            "duplicate"
+          ]
+        },
+        "resolved_in_sha": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA of the default-branch commit that contains the fix (fixed) or the examined text (other types). Always a real SHA: the literal 'pending' is not accepted (SPEC section 8.2)."
+        },
+        "pr": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duplicate_of": {
+          "$ref": "#/$defs/ulid"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "resolution_type",
+        "resolved_in_sha"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resolution_type": {
+                "const": "duplicate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "duplicate_of"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "resolution_type": {
+                "const": "wontfix"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "note"
+            ]
+          }
+        }
+      ]
+    },
+    "reopened": {
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "triaged": {
+      "description": "Human decision on an annotation that needs triage (SPEC section 9.7). actor.kind must be human.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "keep",
+            "modify",
+            "resolve"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "target": {
+          "$ref": "#/$defs/file_target"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Editorial remark. May be written in French."
+        },
+        "category": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Category id from the book's resolved category list. Membership is checked by the service."
+        },
+        "action": {
+          "enum": [
+            "rewrite",
+            "replace",
+            "expand",
+            "condense",
+            "remove",
+            "add_example",
+            "move",
+            "verify",
+            "decide"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "major",
+            "minor",
+            "nit"
+          ]
+        },
+        "acceptance_criteria": {
+          "type": "string",
+          "minLength": 1
+        },
+        "suggested_text": {
+          "type": "string"
+        },
+        "style_rule": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*/STYLE\\.md(#[a-z0-9-]+)?$"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "uniqueItems": true
+        },
+        "resolution_type": {
+          "enum": [
+            "fixed",
+            "wontfix",
+            "obsolete",
+            "duplicate"
+          ]
+        },
+        "resolved_in_sha": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA of the default-branch commit that contains the fix (fixed) or the examined text (other types). Always a real SHA: the literal 'pending' is not accepted (SPEC section 8.2)."
+        },
+        "pr": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duplicate_of": {
+          "$ref": "#/$defs/ulid"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "keep"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target",
+              "base_sha"
+            ],
+            "not": {
+              "required": [
+                "resolution_type",
+                "resolved_in_sha"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "modify"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_sha"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "target"
+                ]
+              },
+              {
+                "required": [
+                  "body"
+                ]
+              },
+              {
+                "required": [
+                  "category"
+                ]
+              },
+              {
+                "required": [
+                  "action"
+                ]
+              },
+              {
+                "required": [
+                  "severity"
+                ]
+              },
+              {
+                "required": [
+                  "acceptance_criteria"
+                ]
+              },
+              {
+                "required": [
+                  "suggested_text"
+                ]
+              },
+              {
+                "required": [
+                  "style_rule"
+                ]
+              },
+              {
+                "required": [
+                  "tags"
+                ]
+              }
+            ],
+            "not": {
+              "required": [
+                "resolution_type",
+                "resolved_in_sha"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "resolve"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "resolution_type",
+              "resolved_in_sha"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "resolution_type": {
+                      "const": "duplicate"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "duplicate_of"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "resolution_type": {
+                      "const": "wontfix"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "note"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
