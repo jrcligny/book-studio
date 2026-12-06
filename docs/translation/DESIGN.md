@@ -19,6 +19,9 @@ Facts about the current corpus (measured on `feat/reader` at `fa980fa`, prose ou
 - **Translator.** Jean-Rémy alone. No separate reviewer, no multi-user assignment, no distinct-reviewer rule. Self-review is allowed.
 - **AI.** Review only: after the human has written a segment, Grok (via MCP) proposes findings (omissions, terminology, consistency). Humans decide. The checker is on by default. No AI drafting, and no machine-translation service (DeepL, Google Translate, or similar).
 - **Tooling.** Everything is built in book-studio. No external CAT or localization platform, and no PO or XLIFF export or import as a requirement (section 10).
+- **Pilot.** The first chapter translated by hand, before any code, is Chapter 3 of *De l'assistant à l'agent* (`construire-agent-conversationnel/04-ch03.md`, piece id `chapter-3`). See section 2.3.
+- **English book slugs.** Book slugs are translated in English URLs. Piece ids (`chapter-3`, `preface`, `glossary`, …) stay identical. See section 11.1.
+- **Code and prompts.** Code examples and quoted prompts are translated into English. French string literals, comments, prompts and identifiers become translatable; a fenced block is one segment. See section 3.3.
 
 ### 0.2 Recommendations that still stand
 
@@ -27,8 +30,8 @@ Facts about the current corpus (measured on `feat/reader` at `fa980fa`, prose ou
 3. **Stale detection** is the annotation triage again: a source block changed, so its translation is *stale*; a human keeps it, updates it or retranslates it. Never inferred, never blocking a merge.
 4. **Terminology.** `glossary.yml` gets a per-language block (`i18n.en`), checked deterministically against every segment. The translation memory is a Postgres trigram index over reviewed segments, nothing more.
 5. **Annotations on translations come for free**, because the target text is in git: an annotation on `<book>/i18n/en/03-ch02.md` is an ordinary annotation, plus a `lang` dimension and a translation category list.
-6. **Site.** `/en/<book>/<piece>/` next to the unchanged French URLs, a French ↔ English switcher, page-level fallback (a chapter is published in English only when complete), `hreflang` only for pairs that exist. Site chrome stays English.
-7. **Challenge on the premise.** About **114,000 words** of prose (*measured*) is roughly 40 to 60 working days for one translator at 2,000 to 3,000 words a day, and two of the three books are still being written. Start with a one-chapter pilot and a translate-after-review rule (section 2.3).
+6. **Site.** French URLs stay `/<book-id>/<piece>/`. English URLs are `/en/<english-slug>/<piece>/` (translated book slug, identical piece ids), with a French ↔ English switcher, page-level fallback (a chapter is published in English only when complete), and `hreflang` only for pairs that exist. Site chrome stays English.
+7. **Challenge on the premise.** About **114,000 words** of prose (*measured*) is roughly 40 to 60 working days for one translator at 2,000 to 3,000 words a day, plus about a week for translating and re-running the code (section 1.5). Two of the three books are still being written. Start with the Chapter 3 pilot and a translate-after-review rule (section 2.3).
 
 ## 1. Goal and scope
 
@@ -72,7 +75,17 @@ The service does not call a model itself (no API key, no spend). Saved segments 
 | `fondamentaux-machine-learning` | in progress | 16,700 | 600 | 60 | 0 | 48 |
 | Total | | 114,500 | about 3,300 | 253 | 12 | 106 |
 
-Block counts are approximate (lists counted as one block, table cells counted by row): a real segmenter will give 3,000 to 6,000 segments depending on list and table granularity. At a professional rule of thumb of 2,000 to 3,000 words per day, one person — and the translator is Jean-Rémy alone — needs roughly **40 to 60 working days** for everything, and about 25 to 35 for the complete book alone. A second-person review would roughly double that; self-review plus the AI checker still add time, but not a full second pass by someone else. That is the budget the tooling has to protect.
+Block counts are approximate (lists counted as one block, table cells counted by row): a real segmenter will give 3,000 to 6,000 segments depending on list and table granularity. At a professional rule of thumb of 2,000 to 3,000 words per day, one person — and the translator is Jean-Rémy alone — needs roughly **40 to 60 working days** of prose for everything, and about 25 to 35 for the complete book alone. A second-person review would roughly double that; self-review plus the AI checker still add time, but not a full second pass by someone else.
+
+Translating the code adds a noticeable but smaller amount on top of that. *Measured* fenced blocks, excluding Mermaid (already counted as diagrams in section 3.5):
+
+| Book | Fences (non-Mermaid) | Lines of code or output | Runnable Python + output pairs | French in the code |
+|---|---|---|---|---|
+| `construire-agent-conversationnel` | 5 (1 system prompt, 2 JSON tool examples, 2 PowerShell) | 197 including Mermaid; about 70 without | none in the book | the prompt, JSON names and descriptions (`verifier_disponibilite_livre`, `titre`), one PowerShell comment |
+| `construire-coding-agent` | 41 (20 Python, 20 output, 1 Dockerfile) | 1,280 | 20, all with `print` and a following output fence | comments, user-facing strings and some identifiers (`lire_fichier`) |
+| `fondamentaux-machine-learning` | 48 (24 Python, 24 output) | 479 | 24, all NumPy / scikit-learn listings with a following output fence | almost none: identifiers and library names are already English |
+
+That is about forty-four executable listings to re-run after translation, and a few hundred lines of identifiers and strings to keep consistent across chapters. I would add about **a week** (roughly five working days) for the code itself: a day for the complete book (JSON, prompts, Mermaid labels), three to four for *Construire un coding agent* (the bulk of the identifiers and the 20 runs), and a day for the machine-learning listings (mostly a mechanical re-run). The prose estimate becomes roughly **45 to 65 working days** in total. The companion workshop repository of the complete book (`jrcligny/workshops-build-conversational-agent`) is extra and is not in that figure (section 3.3).
 
 ## 2. Sequencing: what to translate, and when
 
@@ -86,7 +99,11 @@ Translating is the closest reading a chapter ever gets. The editor offers a *tra
 
 ### 2.3 A pilot before anything is built
 
-Translate one real chapter (about 4,000 to 5,000 words) as plain Markdown in `<book>/i18n/en/`, with no tooling except the rules of this document, and measure the throughput, the pain points, and the quality. That is still the recommended first step, before any code: it is the only way to replace the throughput estimate above with a real figure, and it informs the remaining questions in section 17 that are about effort, not design.
+**Decision:** the pilot is Chapter 3 of `construire-agent-conversationnel` (`04-ch03.md`, piece id `chapter-3`, title *Du modèle à l'assistant : rôles, consignes et harness*), translated by hand into `<book>/i18n/en/`, with no tooling except the rules of this document.
+
+The earlier draft of this document had suggested a short chapter of *Fondamentaux du Machine Learning* if a smaller pilot was wanted; the owner chose the complete book instead. Chapter 3 is the chapter I would pick inside that book: about 3,500 words of prose, close to the 4,000–5,000-word size this section originally aimed at; it is early in Part I, so the glossary gets real use, without being one of the 5,000-word chapters later on; and it contains a complete French system prompt (*Exemple 3-1*) and a Mermaid diagram with French labels, which exercises the decision to translate prompts and diagrams, without depending on the runnable-Python tooling that the other two books need.
+
+Measure the throughput, the pain points, and the quality. That is still the recommended first step, before any code is written: it is the only way to replace the throughput estimate above with a real figure, and it informs the remaining questions in section 17 that are about effort, not design.
 
 ## 3. The unit of translation
 
@@ -106,31 +123,75 @@ A *segment* is one **leaf block** of the source: a heading, a paragraph, a list 
 | Table cell | One segment per cell with the column header as context. Cells with no letters (numbers, `—`, symbols) are `copy`. |
 | Caption (`*Exemple 2-1. …*`, `*Tableau 7-1. …*`) | Segment of kind `caption`. The label word and number are checked, not free: `Exemple`/`Example`, `Tableau`/`Table`, `Figure`/`Figure` with the same number. |
 | Callout label (`> **Note**`, `**Point clé**`, `**Attention**`) | Segment of kind `callout-label`, **pre-filled by rule** from a per-locale table in `reader.yml` (`Point clé` to `Key point`, `Attention` to `Warning`, `Sur le terrain` to `In the field`, and so on). Origin `rule`; a human only confirms. |
-| Fenced code (`python`, `bash`, `json`, `dockerfile`, …) | **Not translated.** See 3.3. |
-| Fenced block with no language (program output) | `copy`, unless it contains prose (3.3). |
+| Fenced code (`python`, `bash`, `json`, `text`, `powershell`, `dockerfile`, …) | **Translated** as one segment of kind `code`. See 3.3. |
+| Fenced block with no language (program output) | Segment of kind `code-output`, kept in lockstep with the code block it follows (3.3). |
 | Mermaid | Labels only (3.5). |
 | Math written as Unicode text (`ŷ = b + w x`) | `copy`: no letters beyond symbols is detected by rule; a block mixing words and formulas stays translatable and the formula is protected by the parity check (section 8). |
 | Raw HTML | None in the corpus (*measured*); the segmenter rejects it until needed. |
 | Generated glossary page | Not segmented. It is generated from `glossary.yml` per language (section 9.1). |
 
-### 3.3 Code blocks: comments and strings
+### 3.3 Code blocks, prompts and identifiers
 
-*Measured*: 106 fenced blocks; 11 comments in code blocks, 9 of them French; six Python blocks contain French strings or prompts, and so does one plain-text output block; the code identifiers are already English (`prediction`, `y`).
+**Decision:** the English edition translates code examples and quoted prompts. French string literals, comments, docstrings, prompts and identifiers become translatable. Library names, language keywords, operators, punctuation and already-English identifiers stay as they are (`numpy`, `print`, `prediction`, `y`). This reverses the earlier rule that code was never modified.
 
-**Recommendation:** code is **never** modified by the tool, but the **translatable parts of a code block are extracted as segments** of kind `code-comment` and `code-string`, with these rules, configurable per book in `<book>/i18n/i18n.yml`:
+*Measured* (and detailed in section 1.5): 106 fenced blocks across the three books. *Fondamentaux du Machine Learning* already uses English identifiers and has almost no French in the code; *Construire un coding agent* has French comments, strings and identifiers such as `lire_fichier`; *De l'assistant à l'agent* has a French system prompt, JSON tool schemas with French names (`verifier_disponibilite_livre`, `titre`) and a French PowerShell comment, plus ten Mermaid diagrams (section 3.5).
 
-- `# comment` and docstrings in `python`, `bash`, `yaml`: translatable (the reader teaches from them).
-- String literals: **not** translated by default, because changing a string changes what the program prints, and the book shows its real output in the next block. A string that is a user-facing prompt or example text (a French question put to an assistant, say) is the exception, and the book decides case by case: the block is flagged `translate: strings` in `i18n.yml`, keyed by the block's source hash, not edited in the Markdown.
-- The output block that follows must stay consistent with the code. A lint warns when a code block with translated strings is followed by an output block that is still `copy`.
-- Code that is not translated is guaranteed unchanged: the checker compares the target block byte for byte, after substituting only the declared comment and string segments.
+#### One segment per fence
 
-**Challenge:** if the French strings produce French output, translating them is a *code change*, and the books ship a companion repository (`plan-repo-compagnon`). Does the English edition need its own English code, or does it keep running the French examples? That is a product question (question 3), not a tooling one.
+**Recommendation:** each fenced block is **one segment** of kind `code` (or `code-output` for a language-less fence that records program output), edited as a whole in a code editor (CodeMirror 6 with the fence's language mode, the same widget family as section 12.1). Do not split the fence into per-line or per-comment segments.
+
+Why, rather than extracting comments and strings as separate segments:
+
+- A listing is a unit that must parse and, when it is executable, run. Identifiers, strings, comments and the following output fence have to stay consistent with each other; a line-level split would let them drift.
+- The reader already treats a fence as one annotatable leaf block (`pre`, with a single `data-sid` and a `data-src` range covering the fence in the Markdown; reader SPEC §5.2). Translation segments, annotations and the source map then share the same unit.
+- JSON tool schemas and the conversation traces that follow them share names; a whole-block edit makes that obvious.
+- Line-level segments would also stale on every whitespace-only rewrap.
+
+A "copy structure" action pastes the source fence so the translator starts from working code and edits the French parts in place.
+
+What is translated inside the fence:
+
+- comments and docstrings;
+- string and prompt literals (including the ` ```text ` system prompt of Chapter 3, and user-facing strings in Python);
+- identifiers that are French (`lire_fichier` → `read_file`, `verifier_disponibilite_livre` → `check_book_availability`, `titre` → `title`).
+
+A per-book **code-term map** in `<book>/i18n/i18n.yml` records the approved English form of each translated identifier, and is checked like the glossary (section 9). Inline code spans in the prose that contain such an identifier (for example `lire_fichier`) use the same map: they are the exception to identical-span parity (sections 3.4 and 8).
+
+#### Verification
+
+Deterministic checks, run on save and in CI (`reader check --i18n`, section 5.6):
+
+| Kind | Check |
+|---|---|
+| Every fence | The fence language is unchanged; the block still opens and closes; no raw Markdown leaked into the fence. |
+| `python` | The text parses (`ast.parse`). |
+| `json` | The text parses (`json.loads`). |
+| `dockerfile` | A light syntax check when a checker is available in CI; otherwise the Python/JSON rules do not apply. |
+| `mermaid` | Labels only (section 3.5); keywords and arrow syntax unchanged. |
+| `text` (prompts) | No syntax; terminology, typography and `french-left` apply. |
+| `powershell` / `bash` | No required syntax check in v1 (the only PowerShell in the corpus is a short setup recipe). |
+
+**Runnable listings.** *Measured:* *Fondamentaux du Machine Learning* has 24 Python listings, each followed by a plain output fence, all using NumPy and scikit-learn and calling `print`. *Construire un coding agent* has 20 such pairs (standard library, plus Tree-sitter in some chapters). The conversational-agent book has **no** runnable Python in the Markdown.
+
+For those 44 pairs, CI runs the English listing (and, as a sanity check, the French source listing) in a controlled environment and compares normalised stdout to the following `code-output` segment. A listing that needs an optional dependency (Tree-sitter, a network, a writable layout the sandbox cannot provide) is marked `run: skip` with a reason in `i18n.yml`, keyed by `source_hash`; syntax checking still applies. The PowerShell clone-and-sync recipe is not executed (it mutates a machine and needs the network).
+
+When the translator changes a string or an identifier, they re-run the listing (the editor offers a "run" action for Python) and update the output fence in the same edit. Saving the `code` segment as `translated` is blocked while the following `code-output` is stale or disagrees with a fresh run.
+
+#### Stale triage and anchors
+
+Code fences follow the same content-based identity and stale triage as any other segment (sections 4 and 6). A change to the French fence, including a comment or a string, hashes the whole block and marks the English fence `stale`. The `code-output` that follows is stale when its leading `code` segment is re-translated or when the French output itself changes. Cosmetic whitespace in the French code is bulk-confirmable, like prose.
+
+On the English page, `data-sid` and `data-src` refer to `i18n/en/<file>.md`, exactly as for prose. The lock file ties that English `pre` to the French fence by `segment_id`. An annotation on English code is an ordinary annotation on the English file (section 12.4); one on the French code stays on the French file. Because the unit is the whole fence, a highlight inside the listing still maps through the existing source map (reader SPEC §5.2) to character offsets in that fence.
+
+#### Companion repositories
+
+The complete book points at `jrcligny/workshops-build-conversational-agent` for its workshops (clone instructions in the appendix). The decision to translate code and prompts applies there too: an English reader who copies a tool name from the chapter and then runs the French workshop would see a mismatch. The workshop tree is a separate repository and is **not** in the 45-to-65-day book estimate; it is translated in step with the chapters that refer to it, under the same identifier map. No other companion repository is linked from the current chapters.
 
 ### 3.4 Inline Markdown inside a block
 
 Inside a segment the translator edits **raw Markdown text**, not a tag soup:
 
-- **Recommendation:** the target block is raw Markdown, with the source block displayed rendered *and* in raw form. The tool checks **inline parity**: same number and order of code spans (identical content), links (identical destination, after cross-reference mapping), emphasis markers balanced, same footnote labels, no raw HTML introduced. A "copy structure" button inserts the source's next code span, link or emphasis opener at the cursor.
+- **Recommendation:** the target block is raw Markdown, with the source block displayed rendered *and* in raw form. The tool checks **inline parity**: same number and order of code spans, links (identical destination, after cross-reference mapping), emphasis markers balanced, same footnote labels, no raw HTML introduced. A code span is identical to the source, except when its text is a key of the code-term map (section 3.3): then the approved English identifier is required. A "copy structure" button inserts the source's next code span, link or emphasis opener at the cursor.
 - **Alternative: XLIFF-style inline codes** (`<g id="1">…</g>`, numbered placeholders). Tags are safer for a CAT engine and miserable to type on an iPad. Rejected for the editor. No CAT exchange format is in scope (section 10).
 
 ### 3.5 Mermaid
@@ -262,14 +323,14 @@ The annotation SPEC chose Postgres as the source of truth, and the service never
 D7 says the service only reads the repository, with a read-only deploy key. Publishing needs a write. Three ways, in order of increasing change:
 
 1. **Patch bundle (phase 2, no new credential).** The app builds a `git`-applicable patch of `i18n/<lang>/…` for the chapters ready to publish and offers it as a download or a button that opens it in Codespaces; the human commits it. Zero change to D7.
-2. **Pull request by a narrowly scoped identity (phase 3).** A fine-grained token or GitHub App limited to this repository (`contents: write`, `pull_requests: write`), branch pattern `i18n/<lang>/<book>`, `main` protected by a required review so the credential can **never** change published content. The AI's own PR identity (annotation SPEC §14) is separate and keeps its distinct label. This replaces "no GitHub App" in D7 with "one narrowly scoped, write-to-branches-only App", a deliberate change to list as a decision for the owner (question 5).
+2. **Pull request by a narrowly scoped identity (phase 3).** A fine-grained token or GitHub App limited to this repository (`contents: write`, `pull_requests: write`), branch pattern `i18n/<lang>/<book>`, `main` protected by a required review so the credential can **never** change published content. The AI's own PR identity (annotation SPEC §14) is separate and keeps its distinct label. This replaces "no GitHub App" in D7 with "one narrowly scoped, write-to-branches-only App", a deliberate change to list as a decision for the owner (question 2).
 3. **Alternative: a GitHub Action in the books repository** pulls the export from the service through Cloudflare Access with a service token and opens the PR with `GITHUB_TOKEN`. The service stays read-only on GitHub; the price is an inbound request from GitHub's runners through Access.
 
 Either way the published edition is the **merged file in git**, so the site build stays reproducible from one SHA.
 
 ### 5.6 CI checks in the books repository (non-blocking for the source)
 
-`reader check --i18n` (a new subcommand) validates, for each `i18n/<lang>/*.md`, the skeleton parity with the French file at the same commit, the lock file, and the hard checks of section 8. Skeleton or code parity errors **fail** the pull request that introduces them (they break the site). Staleness only **reports** (a job summary: "37 stale segments in 4 chapters"); it never blocks a French merge, in line with D10.
+`reader check --i18n` (a new subcommand) validates, for each `i18n/<lang>/*.md`, the skeleton parity with the French file at the same commit, the lock file, the hard checks of section 8, and the code syntax and runnable-listing checks of section 3.3. Skeleton, code-structure or code-output errors **fail** the pull request that introduces them (they break the site or ship a listing that does not run). Staleness only **reports** (a job summary: "37 stale segments in 4 chapters"); it never blocks a French merge, in line with D10.
 
 ## 6. Source changes and the stale queue
 
@@ -293,7 +354,7 @@ When a segment goes stale a human chooses (the annotation triage, adapted; there
 
 | Decision | Effect |
 |---|---|
-| **Still valid** | The translation stays, and records the new `source_hash` it is valid for. `workflow` is unchanged (`reviewed` stays `reviewed`) because the human who confirmed owns the decision; whether a *substantive* change should drop back to `translated` and need a fresh self-review is question 6. |
+| **Still valid** | The translation stays, and records the new `source_hash` it is valid for. `workflow` is unchanged (`reviewed` stays `reviewed`) because the human who confirmed owns the decision; whether a *substantive* change should drop back to `translated` and need a fresh self-review is question 3. |
 | **Update** | The human edits the translation; a new version is created; `workflow` goes back to `translated` and needs a fresh self-review. |
 | **Retranslate** | The old text is discarded as a starting point; the editor opens empty (with the old version available in history). |
 
@@ -324,19 +385,20 @@ Deterministic checks run on a draft as the human types and again when a version 
 | Id | Severity | Check |
 |---|---|---|
 | `kind-parity` | error | The target block has the same Markdown kind as the source (heading level, list marker kind, table cell). |
-| `code-spans` | error | Inline code spans are identical and in the same order (except spans listed as translatable in `i18n.yml`). |
+| `code-spans` | error | Inline code spans are in the same order; each is identical to the source, or is the approved English form of a key in the code-term map (section 3.3). |
 | `links` | error | Same number of links; each destination equal to the source's, after cross-reference mapping. |
 | `emphasis` | error | Balanced `*`, `**`, `_`; same footnote labels; no raw HTML introduced. |
 | `numbers` | error | Digit sequences preserved, modulo the decimal comma to point rule; equations (Unicode math) unchanged. |
 | `crossrefs` | error | The same set of cross-references (`Chapitre 4` and `Chapter 4` refer to the same chapter), and the caption label and number unchanged. |
-| `code-unchanged` | error | Fenced code and Mermaid keywords are byte-for-byte the source, apart from declared comment, string and label segments. |
+| `code-structure` | error | A fenced `code` segment keeps the source fence language, keywords and operators; library names are unchanged; French identifiers match the code-term map; the block parses (section 3.3). Replaces the former `code-unchanged` byte-for-byte rule. |
+| `code-output` | error | A `code-output` fence equals the normalised stdout of the preceding runnable listing, when a run is required (section 3.3). |
 | `french-left` | warning | The target still looks French (stop-word detection) or equals the source although the source has letters (`strict-same`). |
 | `typography` | warning | `« »`, non-breaking spaces before `:;?!`, straight versus curly quotes, ellipsis, title-case rule for levels A and B. |
 | `terminology` | warning, error for `avoid` | See section 9. |
 | `length` | info | The target is an outlier of the length ratio (a skipped sentence is often a short target). |
 | `spelling` | info | Optional Hunspell `en-US`; no grammar server (a LanguageTool instance costs memory the VPS does not have). |
 
-**Errors block `translated`, not saving a draft.** Warnings never block but are visible in the review and in a per-chapter report. Only the first seven are required for the CI check of section 5.6.
+**Errors block `translated`, not saving a draft.** Warnings never block but are visible in the review and in a per-chapter report. The CI check of section 5.6 requires the errors in this table, including `code-structure` and `code-output` on chapters that have fences.
 
 ## 9. Terminology and memory
 
@@ -402,21 +464,69 @@ The tools below were considered and rejected. Jean-Rémy translates alone, so th
 
 ### 11.1 Routing and URLs
 
-- French stays where it is: `/<base>/<book>/<piece>/`. English is `/<base>/en/<book-slug-en>/<piece>/`. Under the default base that is `/ai-generated-books/en/…`. Astro's built-in i18n routing supports this: `locales`, `defaultLocale: "fr"`, `prefixDefaultLocale: false`, per-language `fallback` and `fallbackType: "rewrite"` (Astro documentation).
-- **Piece ids are language-neutral** (`chapter-2`, `part-1`, `glossary`), the URL segment already specified in reader SPEC §3. The **book slug** may be translated in `<book>/i18n/en/book.yml` (`slug: fundamentals-of-machine-learning`); the default is translated (question 2). The French slug stays valid forever.
+**Decision:** book slugs are translated in English URLs. Piece ids stay identical.
+
+- French URLs are unchanged: `/<base>/<book-id>/<piece>/`, where `<book-id>` is the stable `id` of `books.yml` (today `construire-agent-conversationnel`, `construire-coding-agent`, `fondamentaux-machine-learning`).
+- English URLs are `/<base>/en/<english-slug>/<piece>/`. Under the default base that is `/ai-generated-books/en/from-assistant-to-agent/chapter-3/`. Astro's built-in i18n routing supports this: `locales`, `defaultLocale: "fr"`, `prefixDefaultLocale: false`, per-language `fallback` and `fallbackType: "rewrite"` (Astro documentation).
+- **Piece ids are language-neutral** (`chapter-2`, `part-1`, `preface`, `glossary`, `conclusion`, `appendix-a`), the URL segment already specified in reader SPEC §3. Renaming a chapter file does not change the URL; renaming a piece id does, in both languages at once.
+
+The English slug and title live on the book catalog, so the site can build the map without walking chapter files. In `books.yml`:
+
+```yaml
+books:
+  - id: construire-agent-conversationnel   # stable key; French URL segment; data-model `book`
+    title: "De l'assistant à l'agent : anatomie d'un agent conversationnel"
+    lang: fr
+    dir: construire-agent-conversationnel
+    i18n:
+      en:
+        slug: from-assistant-to-agent
+        title: "From assistant to agent: anatomy of a conversational agent"
+  - id: construire-coding-agent
+    title: Construire un coding agent
+    lang: fr
+    dir: construire-coding-agent
+    i18n:
+      en:
+        slug: building-a-coding-agent
+        title: Building a coding agent
+  - id: fondamentaux-machine-learning
+    title: Fondamentaux du Machine Learning
+    lang: fr
+    dir: fondamentaux-machine-learning
+    i18n:
+      en:
+        slug: fundamentals-of-machine-learning
+        title: Fundamentals of machine learning
+```
+
+`<book>/i18n/en/book.yml` may repeat or override the English title of a piece; it does not change the book slug (one slug per book, in `books.yml` only). The `id` is never used as the English slug.
+
+Those three slugs are the ones I would ship. They follow the English title (or, for *Construire un coding agent*, the same "building a …" shape as the French directory). They can be changed later by adding the old slug to `i18n.en.aliases` and keeping a redirect.
+
+**Redirects and mapping.** The language switcher, `hreflang`, the sitemap and fallback pages use a single map `book-id ↔ english-slug`, plus the shared piece id:
+
+| French | English |
+|---|---|
+| `/construire-agent-conversationnel/chapter-3/` | `/en/from-assistant-to-agent/chapter-3/` |
+| `/construire-coding-agent/chapter-2/` | `/en/building-a-coding-agent/chapter-2/` |
+| `/fondamentaux-machine-learning/glossary/` | `/en/fundamentals-of-machine-learning/glossary/` |
+
+GitHub Pages has no server-side redirect. The build also emits a static redirect page (meta refresh and a canonical link, excluded from the sitemap and from `hreflang`) at `/en/<book-id>/<piece>/`, so a guessed English URL that still uses the French id lands on the translated slug. Aliases of a retired English slug get the same treatment. The French URL never changes.
+
 - Titles in the navigation, breadcrumb, pager, search results and tooltips use the language's titles and carry `lang="en"` (they carry the book language today, reader SPEC §2.3).
 
 ### 11.2 Fallback: page-level, not block-level
 
 **Recommendation:** an English chapter is **published only when every segment is `translated` or `reviewed`** (or `skipped`). Mixed-language pages are confusing to read, so the threshold is 100 percent, not a partial page. For a chapter not yet complete:
 
-- the URL `/en/<book>/<piece>/` is generated and shows the **French** text inside `<article lang="fr">` with a banner "This chapter is not translated yet" and a link to the French canonical URL; `noindex`, canonical to the French page, and **not** listed in `hreflang`;
+- the URL `/en/<english-slug>/<piece>/` is generated and shows the **French** text inside `<article lang="fr">` with a banner "This chapter is not translated yet" and a link to the French canonical URL; `noindex`, canonical to the French page, and **not** listed in `hreflang`;
 - the navigation tree greys planned and untranslated pieces (it already does for `planned`), and shows per-chapter progress when the visitor is the owner (app mode only);
-- a chapter that is published and has stale segments stays published (a slightly outdated English text beats French for an English reader) and shows a discreet notice "The source text changed after this translation" with the stale count. A threshold above which the chapter is withdrawn is a book setting (question 7).
+- a chapter that is published and has stale segments stays published (a slightly outdated English text beats French for an English reader) and shows a discreet notice "The source text changed after this translation" with the stale count. A threshold above which the chapter is withdrawn is a book setting (question 4).
 
 ### 11.3 `hreflang`, canonical, switcher
 
-Emit `<link rel="alternate" hreflang="fr">`, `hreflang="en"` and `hreflang="x-default"` (pointing at French) **only for chapters that exist in both languages**; each page is canonical to itself; `<html lang>` is the chrome language and `<article lang>` the content language. The header gets a language switcher that goes to the same piece in the other language when it is published, otherwise to the other language's book page. Sitemap entries per language.
+Emit `<link rel="alternate" hreflang="fr">`, `hreflang="en"` and `hreflang="x-default"` (pointing at French) **only for chapters that exist in both languages**, using the slug map of section 11.1 (never the French id on the English side, never a redirect URL). Each page is canonical to itself; `<html lang>` is the chrome language and `<article lang>` the content language. The header gets a language switcher that follows the same map: the same piece id in the other language when that piece is published, otherwise the other language's book page. Sitemap entries per language, English entries under the translated slug.
 
 ### 11.4 Search
 
@@ -441,7 +551,7 @@ In the annotation app mode of the reader (reader SPEC §12), as a new *translate
 ### 12.1 Translate view
 
 - **Layout.** Landscape iPad: source column (rendered, with glossary highlighting) and target column (editor) **side by side, scroll-locked block by block**. Portrait: stacked, one block at a time (source above, editor below), with *next / previous / next untranslated* buttons within thumb reach. Desktop: the same two columns plus a right sidebar.
-- **Editor widget.** CodeMirror 6 in the target cell (a plain `textarea` fallback): reliable on mobile Safari, supports a Markdown mode, inline lint markers, and keyboard shortcuts for an attached keyboard. **Alternative:** Monaco; rejected, it does not support touch devices. A rich-text (WYSIWYG) editor is rejected because the target is Markdown and the parity checks need the raw text.
+- **Editor widget.** CodeMirror 6 in the target cell (a plain `textarea` fallback): reliable on mobile Safari, supports a Markdown mode, inline lint markers, and keyboard shortcuts for an attached keyboard. For a `code` or `code-output` segment the same widget uses the fence's language mode (Python, JSON, and so on) and a "run" action for Python listings (section 3.3). **Alternative:** Monaco; rejected, it does not support touch devices. A rich-text (WYSIWYG) editor is rejected because the target is Markdown and the parity checks need the raw text.
 - **Live preview.** The block is rendered with the same `render()` in the browser (it is pure and runs in Node and in the browser, reader SPEC §2) next to the source rendering.
 - **Side panels** (collapsible, one at a time on iPad): glossary hits of the block with the approved English and a tap to insert; memory matches with a diff; checks of section 8; open annotations on the French block; AI checker findings (section 1.4), shown after a segment is saved, never as a draft of the target text.
 - **Autosave** the draft after a short pause into the draft table. An offline IndexedDB buffer, flushed on reconnection, is useful later (the service is behind Cloudflare and a tablet loses connectivity) but is not in the current phases.
@@ -587,10 +697,10 @@ Sizes are relative effort (S: days, M: one to two weeks, L: several weeks), for 
 
 | Phase | Deliverable | Needs the service? | Size | Exit criterion |
 |---|---|---|---|---|
-| **0. Pilot** | One chapter translated by hand into `<book>/i18n/en/` (plain Markdown, no tool); the style guide `i18n/en/STYLE.md`; the glossary `i18n.en` blocks for that book; measured throughput and pain list. | No | S | A real throughput figure, and enough experience to answer the remaining questions in section 17 that are about effort. |
-| **1. Files and the CLI** | Segmenter and `assembleTarget` in the reader library; lock file; `reader check --i18n` (parity, hard checks, stale report); `bs-i18n status`, `init`; English entries in `reader.yml` (cross-references, callouts); glossary schema 2 and `gen-glossary --lang en`; the English site build (`/en/…`, French ↔ English switcher, fallback, `hreflang`, search per language). | **No** | M to L | An English chapter translated in Codespaces with any editor is validated in CI and published on GitHub Pages. This phase is useful even if nothing else is built. |
+| **0. Pilot** | Chapter 3 of `construire-agent-conversationnel` (`04-ch03.md`) translated by hand into `i18n/en/` (plain Markdown, no tool), including the system prompt and the Mermaid diagram; the style guide `i18n/en/STYLE.md`; the glossary `i18n.en` blocks for that book; measured throughput and pain list. | No | S | A real throughput figure, and enough experience to answer the remaining questions in section 17 that are about effort. |
+| **1. Files and the CLI** | Segmenter and `assembleTarget` in the reader library (a fence is one `code` / `code-output` segment); lock file; `reader check --i18n` (parity, hard checks, stale report, Python/JSON parse, runnable listings of section 3.3); `bs-i18n status`, `init`; English slugs and titles in `books.yml` (section 11.1), redirect pages from `/en/<book-id>/`, `hreflang` and the switcher map; English entries in `reader.yml` (cross-references, callouts); glossary schema 2, the code-term map, and `gen-glossary --lang en`; the English site build. | **No** | M to L | An English chapter translated in Codespaces with any editor is validated in CI and published at `/en/<english-slug>/…` on GitHub Pages. This phase is useful even if nothing else is built. |
 | **2. Workspace service** | `tr_*` tables, segment registry and `segment_reconcile` job, file ingestion, drafts, the translate view (side by side, iPad), glossary and memory panels, progress dashboards, the stale queue with bulk confirmation, patch-bundle publishing. | Yes | L | The owner translates a chapter entirely in the app; a French edit produces a correct stale queue; a published chapter round-trips through git. |
-| **3. Review, annotation, AI, publishing** | Self-review view; annotations on `i18n/en/*.md` with `lang` and the MQM-style categories; MCP checker tool set (section 14); PR publishing with a narrowly scoped identity (decision on D7, question 5). | Yes | M | A translated chapter is self-reviewed and annotated like a French one, the AI checker has proposed findings that the owner has triaged, and the chapter is published by PR. |
+| **3. Review, annotation, AI, publishing** | Self-review view; annotations on `i18n/en/*.md` with `lang` and the MQM-style categories; MCP checker tool set (section 14); PR publishing with a narrowly scoped identity (decision on D7, question 2). | Yes | M | A translated chapter is self-reviewed and annotated like a French one, the AI checker has proposed findings that the owner has triaged, and the chapter is published by PR. |
 
 A later, optional addition — not a phase of this plan — is an offline editing buffer for the iPad. A PO or XLIFF export, if it ever becomes useful, can wait for the same reason.
 
@@ -598,17 +708,14 @@ Dependencies on the existing specs: phase 1 is a reader-library change (reader S
 
 ## 17. Open questions for the owner
 
-Recorded in section 0.1 and removed from this list: English only, `en-US`; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, with no external translation tool and no PO or XLIFF requirement. The one-chapter pilot before code (section 2.3) stays the recommended first step; it is no longer asked as a question.
+Recorded in section 0.1 and removed from this list: English only, `en-US`; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, with no external translation tool and no PO or XLIFF requirement; the pilot is Chapter 3 of `construire-agent-conversationnel` (section 2.3); English book slugs are translated (section 11.1); code examples and quoted prompts are translated (section 3.3).
 
-1. **Which book first, and which chapter for the pilot?** I propose the complete book (`construire-agent-conversationnel`) for the first full edition, and a chapter of *Fondamentaux du Machine Learning* for the pilot if you want a short one.
-2. **Book slugs in the English URLs.** Translate them (`/en/fundamentals-of-machine-learning/`) or keep the French slug?
-3. **Code and strings.** Do the English editions keep running the French examples (French strings and prompts in the output), or does each book need an English version of its code (and its companion repository)? Do model prompts quoted in the text get translated?
-4. **How is the translation credited?** A colophon per book (`origin` proportions, self-reviewed)? The design records the data; the display is a content decision.
-5. **Publishing and D7.** Phase 2 uses a patch bundle (no change to D7). Are you willing to allow, in phase 3, a narrowly scoped GitHub identity that opens pull requests on `i18n/**` branches (D7 changes), or do you prefer the Action that pulls from the service through Access, or to keep patching by hand?
-6. **Re-review after a stale change.** When a *substantive* source change is confirmed `still_valid`, should the segment stay `reviewed`, or drop back to `translated` and need a fresh self-review?
-7. **Publishing rules.** 100 percent of a chapter before it appears in English (recommended)? A threshold above which a chapter with stale segments is withdrawn?
-8. **Scope of `STYLE.md` for English.** Should the English edition follow the O'Reilly guide as the French `STYLE.md` says it adapts it (title case for headings of levels A and B, as the guide requires)? I assume yes.
-9. **Where this lives.** Specification in `docs/translation/` of `book-studio` (this file), implementation in the same repository as the annotation service, with the reader library changes in the books repository for now, as annotation SPEC §3.5 describes. Confirm.
+1. **How is the translation credited?** A colophon per book (`origin` proportions, self-reviewed)? The design records the data; the display is a content decision.
+2. **Publishing and D7.** Phase 2 uses a patch bundle (no change to D7). Are you willing to allow, in phase 3, a narrowly scoped GitHub identity that opens pull requests on `i18n/**` branches (D7 changes), or do you prefer the Action that pulls from the service through Access, or to keep patching by hand?
+3. **Re-review after a stale change.** When a *substantive* source change is confirmed `still_valid`, should the segment stay `reviewed`, or drop back to `translated` and need a fresh self-review?
+4. **Publishing rules.** 100 percent of a chapter before it appears in English (recommended)? A threshold above which a chapter with stale segments is withdrawn?
+5. **Scope of `STYLE.md` for English.** Should the English edition follow the O'Reilly guide as the French `STYLE.md` says it adapts it (title case for headings of levels A and B, as the guide requires)? I assume yes.
+6. **Where this lives.** Specification in `docs/translation/` of `book-studio` (this file), implementation in the same repository as the annotation service, with the reader library changes in the books repository for now, as annotation SPEC §3.5 describes. Confirm.
 
 ## Appendix A. Worked example: one block through the pipeline
 
