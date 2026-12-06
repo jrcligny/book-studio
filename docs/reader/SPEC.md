@@ -2,7 +2,7 @@
 
 Status: this document is the specification of the reader and lives in `jrcligny/book-studio`. The **code** it describes currently lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books), under `tools/reader`, on branch `feat/reader` ([PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)), except section 12 (the annotation-app mode, planned, not built), section 15 (export add-ons, planned) and the divergences listed in section 13 (code that still follows a superseded design). Otherwise this document describes what that code does.
 
-**Recommendation:** move the code to `packages/reader` in this repository, so the specification and the implementation stay together. The move is still an **open question** (section 16, and annotation SPEC §17 item 20). Until it happens, a change of the code or of this spec must be made with the other in mind, in two pull requests.
+**Decision (2026-12-07):** the code moves to `packages/reader` in this repository, so the specification and the implementation stay together (annotation SPEC §3.5, decision D19). Until the move is done, a change of the code or of this spec must be made with the other in mind, in two pull requests. When the code moves, the rejected per-book categories `workshop`, `listing` and `math` are removed from that tree (annotation SPEC §6.1); this pass does not modify `ai-generated-books`.
 
 The reader is the shared core of the `book-studio` monorepo (README, annotation SPEC §3.5). The annotation module, the later translation module and the export add-ons all consume it as a versioned package (section 14). They do not add Markdown parsers of their own. The annotation service is specified in [`../annotations/SPEC.md`](../annotations/SPEC.md), referred to below as **the annotation SPEC**. This document does not restate it. Annotations are **not stored in the books repository**: the reader holds no annotation data.
 
@@ -402,7 +402,7 @@ Sections 12 and this one were written for the architecture change recorded in th
 
 ## 14. Published package (planned)
 
-The annotation module, the later translation module and the export add-ons, implemented in this repository (`jrcligny/book-studio`, annotation SPEC §3.5), must consume this reader as a **versioned npm package**, not as a git submodule, and must not parse book Markdown themselves. This section is the contract of that package. It is not published yet (section 13, item 7). For as long as the reader **code** stays in `jrcligny/ai-generated-books`, the package is published from there. **Recommendation:** move the code to `packages/reader` in this repository and publish the package from here (section 16); the contract stays the same.
+The annotation module, the later translation module and the export add-ons, implemented in this repository (`jrcligny/book-studio`, annotation SPEC §3.5), must consume this reader as a **versioned npm package**, not as a git submodule, and must not parse book Markdown themselves. This section is the contract of that package. It is not published yet (section 13, item 7). **Decision:** the code moves to `packages/reader` in this repository and the package is published from here; until the move is done, it is published from `jrcligny/ai-generated-books`. The contract stays the same either way.
 
 ### 14.1 Identity and release
 
@@ -477,13 +477,13 @@ Export add-ons (`addons/pdf`, `addons/cheatsheet`, and later others) live in `bo
 
 **Chrome.** When `exports` is present, the book home and the chapter chrome expose the matching links, for example “Download PDF” and “Cheat sheet”. The `href` points at the published artifact for the current book (and, later, for the current language — an English PDF is a later, decoupled step, once translated files exist). A book with no `exports` key has no such links.
 
-**Priority.** Repo-wide work is reader, then annotation MVP, then these add-ons, then translation (README). Whether to start the PDF migration earlier, because a print chain already exists, is an open question for the owner (exports DESIGN, and the note in section 16).
+**Priority.** Repo-wide work is reader, then annotation MVP, then these add-ons, then translation (README, exports DESIGN §7). That order is decided: export add-ons do not start before the annotation MVP.
 
 Future add-ons (EPUB, print-friendly HTML, per-chapter PDF, slides) are ideas only; they are not specified here.
 
-## 16. Open question
+## 16. Decisions recorded on 2026-12-07
 
-1. **Move the reader code into `jrcligny/book-studio`, as `packages/reader`?** **Recommendation: yes.** This specification already lives here; the annotation module, the translation module and the export add-ons will all depend on the package; a split across two repositories is how the spec and the code drift. Books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The package name (`@jrcligny/reader`) and the contract in section 14 would move with the code.
+1. **The reader code moves into `jrcligny/book-studio`, as `packages/reader`.** This specification already lives here; the annotation module, the translation module and the export add-ons all depend on the package. Books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The package name (`@jrcligny/reader`) and the contract in section 14 move with the code. Until the move is done, the implementation remains `tools/reader` on `feat/reader`.
 
-Related, but recorded in the exports DESIGN rather than here: should the export add-ons start *before* the annotation MVP, because `ML/pdf-du-livre` already exists? The recommendation in that document is no — migrating off pandoc onto this renderer is not a cheap move of CSS, so the printed order stays reader, annotation MVP, then exports.
+2. **Export add-ons come after the annotation MVP** (exports DESIGN §7). The existing `ML/pdf-du-livre` branch does not change that order.
 

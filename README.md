@@ -2,7 +2,7 @@
 
 Specifications and, in time, the implementation of a studio around AI-generated books: a shared Markdown **reader**, an **annotation** module with an MCP server so that Grok can assist human review, **export add-ons** (book PDF, cheat sheets), and a later **translation** module for a manual English edition of each book.
 
-**Status: specification stage.** Nothing in this repository is implemented yet, except the documents. The reader **code** currently lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). The recommendation is to move it here, to `packages/reader`; that move is still an open question (reader SPEC, annotation SPEC §17 item 20). The books themselves stay in `ai-generated-books`.
+**Status: specification stage.** Nothing in this repository is implemented yet, except the documents. The reader **code** currently still lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). **It will move here, to `packages/reader`** (decision; reader SPEC, annotation SPEC §3.5). The books themselves stay in `ai-generated-books`.
 
 Language: the specifications, the schema and all technical documentation are in English. The books stay in French.
 
@@ -20,7 +20,7 @@ Work proceeds in this order. Translation is specified, but it is not the next th
 
 1. **Reader** — finish and consume the shared renderer, source maps and site shell (and, if agreed, move the code into `packages/reader`).
 2. **Annotation MVP** — capture, storage, triage, the reading app, the MCP server for Grok.
-3. **Export add-ons** — book PDF (O'Reilly 7 × 9.19 in) and A4 chapter cheat sheets, after the annotation MVP. An earlier slot is an [open question](docs/exports/DESIGN.md#7-priority) if migrating the existing unmerged PDF branch is judged more urgent.
+3. **Export add-ons** — book PDF (O'Reilly 7 × 9.19 in) and A4 chapter cheat sheets, **after** the annotation MVP (decision; [exports DESIGN](docs/exports/DESIGN.md#7-priority)).
 4. **Translation** — manual English edition, including a one-chapter pilot. After the items above.
 
 ## Module layout
@@ -28,7 +28,7 @@ Work proceeds in this order. Translation is specified, but it is not the next th
 ```text
 book-studio/
   packages/
-    reader/            # renderer, source maps, site shell
+    reader/            # renderer, source maps, site shell (move from ai-generated-books/tools/reader: decided)
     anchoring/         # content-based anchors: exact + prefix + suffix, fuzzy hunk apply, triage primitives
     platform/          # shared but thin: Access JWT, git mirror, ULID, event-envelope helpers
   modules/
@@ -64,4 +64,4 @@ Annotations on a translated chapter do not couple the two modules: the annotatio
 
 ## License
 
-MIT (see [LICENSE](LICENSE)). `jrcligny/ai-generated-books` has **no license** on file; MIT was chosen for this repository, which will also hold the service code. This choice is flagged for the owner to confirm.
+MIT (see [LICENSE](LICENSE)), **confirmed**. `jrcligny/ai-generated-books` has **no license** on file; this repository, which will also hold the service and reader code, is MIT.

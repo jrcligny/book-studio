@@ -30,7 +30,8 @@
         "status_changed",
         "resolved",
         "reopened",
-        "triaged"
+        "triaged",
+        "recategorized"
       ]
     },
     "ts": {
@@ -144,6 +145,18 @@
       "if": {
         "properties": {
           "type": {
+            "const": "recategorized"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/recategorized"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "triaged"
           }
         }
@@ -248,6 +261,32 @@
     {
       "if": {
         "properties": {
+          "type": {
+            "const": "recategorized"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "human"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
           "actor": {
             "properties": {
               "kind": {
@@ -289,8 +328,8 @@
     },
     "md_path": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]*/[^/]+\\.md$",
-      "description": "Source file path from the repository root, e.g. fondamentaux-machine-learning/03-ch02.md."
+      "pattern": "^[a-z0-9][a-z0-9-]*(/i18n/[a-z]{2}(-[A-Za-z]{2})?)?/(?!(PLAN|STYLE|README|plan|style|readme)\\.md$)[A-Za-z0-9][A-Za-z0-9._-]*\\.md$",
+      "description": "Path of an annotatable chapter file from the repository root, for example fondamentaux-machine-learning/03-ch02.md or fondamentaux-machine-learning/i18n/en/03-ch02.md. PLAN.md, STYLE.md and README.md are not annotatable. The service also checks that the path is a piece file in book.yml (or the i18n counterpart of one) at base_sha (SPEC sections 5.4 and 3.6)."
     },
     "book": {
       "type": "string",
@@ -1232,6 +1271,28 @@
             ]
           }
         }
+      ]
+    },
+    "recategorized": {
+      "description": "Human change of category outside triage (SPEC section 6.1 / 7.3). actor.kind must be human.",
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Category id before the change, which must equal the annotation's current category."
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "New category id from the book's resolved list. Membership is checked by the service. Must differ from 'from'."
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
       ]
     }
   }

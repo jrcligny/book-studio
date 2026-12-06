@@ -1,6 +1,6 @@
 # Manual translation of the books: design proposal
 
-Status: **proposal**, for discussion. The decisions listed in section 0.1 are recorded; everything else is still open or recommended, and nothing is built. Implementation of this design is a **later phase**: the repository-wide order is reader, annotation MVP, export add-ons, then translation (see the [README](../../README.md)). It extends the two existing specifications of `jrcligny/book-studio`:
+Status: **proposal**, for discussion. The decisions listed in section 0.1 are recorded; one rendering sub-question remains in section 17; everything else in that list is now decided. Nothing is built. Implementation of this design is a **later phase**: the repository-wide order is reader, annotation MVP, export add-ons, then translation (see the [README](../../README.md)). It extends the two existing specifications of `jrcligny/book-studio`:
 
 - the annotation service: [`docs/annotations/SPEC.md`](../annotations/SPEC.md), referred to below as **the annotation SPEC** (events in Postgres, content-based anchoring, triage, polling of the default branch, MCP, k3s on an OVH VPS behind Cloudflare);
 - the reader: [`docs/reader/SPEC.md`](../reader/SPEC.md), referred to as **the reader SPEC** (unified/remark/rehype renderer, `data-sid` source map, Astro site, shadcn/ui).
@@ -25,15 +25,20 @@ Facts about the current corpus (measured on `feat/reader` at `fa980fa`, prose ou
 - **Where it lives.** The translation feature is implemented in `jrcligny/book-studio`, as the `modules/translation` module (section 0.3).
 - **Two modules.** Translation and annotation are separate modules. They share only the reader, the anchoring library and a thin platform layer. Neither imports the other (section 0.3).
 - **Priority.** Translation is built after the reader, the annotation MVP, and the export add-ons. The Chapter 3 pilot remains the first translation *step*, but it is not the next work on the repository (section 16).
+- **Credit.** Each English book has a colophon: “Translated by Jean-Rémy Cligny. AI-assisted review.” No origin proportions are shown (section 11.6).
+- **Publishing in T3.** A dedicated GitHub identity (a bot account or a fine-grained token) that only opens pull requests on branches touching `i18n/**`. Decision D7 of the annotation SPEC is amended for the translation module accordingly. Phase T2 still uses a patch bundle and does not need that credential (section 5.5).
+- **Re-review after `still_valid`.** When a *substantive* source change is confirmed still valid, `workflow` drops back to `translated` and the segment needs a fresh self-review. A typographic or otherwise non-substantive confirmation leaves `workflow` unchanged (section 6.2).
+- **Partial publication.** A chapter may appear in English before every segment is done. The default rendering (pending confirmation, section 17) is: untranslated or stale segments are shown in French, with a visible “not yet translated” marker and `lang="fr"`; the chapter shows translation progress (section 11.2).
+- **English style.** The English edition follows the O'Reilly guide, including title case for heading levels A and B (section 3.9).
 
 ### 0.2 Recommendations that still stand
 
 1. **Unit.** The **Markdown leaf block** (paragraph, heading, list item, table cell, caption, callout paragraph, Mermaid label), not the sentence. Blocks are identified like annotations are: by content (hash plus a fuzzy match to the previous revision), not by position.
 2. **Storage: git is the source of truth for translated text; Postgres is the workspace.** Published translations are Markdown files in the books repository, `<book>/i18n/en/<file>.md`, with the **same block skeleton as the source** and a small lock file of source hashes. The service holds drafts, workflow state, review, translation memory and history, and publishes by pull request. Phase T1 needs no service at all. Paths keep a `lang` segment (`en`) because the model is language-aware.
-3. **Stale detection** is the annotation triage again: a source block changed, so its translation is *stale*; a human keeps it, updates it or retranslates it. Never inferred, never blocking a merge.
+3. **Stale detection** is the annotation triage again: a source block changed, so its translation is *stale*; a human keeps it, updates it or retranslates it. Never inferred, never blocking a merge. A substantive change confirmed still valid still needs a fresh self-review (section 6.2).
 4. **Terminology.** `glossary.yml` gets a per-language block (`i18n.en`), checked deterministically against every segment. The translation memory is a Postgres trigram index over reviewed segments, nothing more.
 5. **Annotations on translations come for free**, because the target text is in git: an annotation on `<book>/i18n/en/03-ch02.md` is an ordinary annotation, plus a `lang` dimension and a translation category list.
-6. **Site.** French URLs stay `/<book-id>/<piece>/`. English URLs are `/en/<english-slug>/<piece>/` (translated book slug, identical piece ids), with a French ↔ English switcher, page-level fallback (a chapter is published in English only when complete), and `hreflang` only for pairs that exist. Site chrome stays English.
+6. **Site.** French URLs stay `/<book-id>/<piece>/`. English URLs are `/en/<english-slug>/<piece>/` (translated book slug, identical piece ids), with a French ↔ English switcher. A chapter may be published in English while some segments are still French (section 11.2). Site chrome stays English.
 7. **Challenge on the premise.** About **114,000 words** of prose (*measured*) is roughly 40 to 60 working days for one translator at 2,000 to 3,000 words a day, plus about a week for translating and re-running the code (section 1.5). Two of the three books are still being written. The Chapter 3 pilot and a translate-after-review rule (section 2.3) remain the first translation steps, once this phase starts.
 
 ### 0.3 Module boundary
@@ -239,7 +244,7 @@ The French books introduce a term with its English equivalent: `Une *régression
 
 ### 3.9 Other conventions that need rules, not luck
 
-Decimal comma to decimal point in prose and tables (`2,8` to `2.8`) but not in code output, which already uses points; thousands separators; `« »` to quotation marks; non-breaking spaces before `:`, `;`, `?`, `!` removed; sentence-case French headings to **title case** for levels A and B as the O'Reilly guide requires (`STYLE.md` says the French books deliberately use sentence case; the English edition goes back to the guide); `vous` and `on` to `you`. These go to the per-book translation style guide `<book>/i18n/en/STYLE.md`, and the mechanical ones become checks (section 8).
+Decimal comma to decimal point in prose and tables (`2,8` to `2.8`) but not in code output, which already uses points; thousands separators; `« »` to quotation marks; non-breaking spaces before `:`, `;`, `?`, `!` removed; sentence-case French headings to **title case** for levels A and B as the O'Reilly guide requires (`STYLE.md` says the French books deliberately use sentence case; the English edition follows the guide — **decision**). `vous` and `on` become `you`. These go to the per-book translation style guide `<book>/i18n/en/STYLE.md`, and the mechanical ones become checks (section 8).
 
 ## 4. Segment identity: reusing content-based anchoring
 
@@ -343,10 +348,10 @@ The annotation SPEC chose Postgres as the source of truth, and the service never
 D7 says the service only reads the repository, with a read-only deploy key. Publishing needs a write. Three ways, in order of increasing change:
 
 1. **Patch bundle (phase 2, no new credential).** The app builds a `git`-applicable patch of `i18n/<lang>/…` for the chapters ready to publish and offers it as a download or a button that opens it in Codespaces; the human commits it. Zero change to D7.
-2. **Pull request by a narrowly scoped identity (phase T3).** A fine-grained token or GitHub App limited to this repository (`contents: write`, `pull_requests: write`), branch pattern `i18n/<lang>/<book>`, `main` protected by a required review so the credential can **never** change published content. The AI's own PR identity (annotation SPEC §14) is separate and keeps its distinct label. This replaces "no GitHub App" in D7 with "one narrowly scoped, write-to-branches-only App", a deliberate change to list as a decision for the owner (question 2).
-3. **Alternative: a GitHub Action in the books repository** pulls the export from the service through Cloudflare Access with a service token and opens the PR with `GITHUB_TOKEN`. The service stays read-only on GitHub; the price is an inbound request from GitHub's runners through Access.
+2. **Pull request by a dedicated GitHub identity (phase T3, decided).** A bot account or a fine-grained token that can only open pull requests on branches touching `i18n/**` (`contents: write` and `pull_requests: write` limited to that path prefix). `main` is protected by a required review so the credential can **never** change published content directly. The AI batch-runner identity of the annotation module (annotation SPEC §14) is separate and keeps its distinct label. This **amends D7 for the translation module only**: the annotation module stays read-only on the books repository; the translation module, from T3, may open those `i18n/**` pull requests. Phase T2 still uses the patch bundle and does not receive this credential.
+3. **Not chosen:** a GitHub Action in the books repository that pulls the export from the service through Cloudflare Access and opens the PR with `GITHUB_TOKEN`.
 
-Either way the published edition is the **merged file in git**, so the site build stays reproducible from one SHA.
+The published edition is the **merged file in git**, so the site build stays reproducible from one SHA.
 
 ### 5.6 CI checks in the books repository (non-blocking for the source)
 
@@ -364,7 +369,7 @@ The annotation SPEC separates `status`, `anchor_state` and `triage` (§7.1). The
 | `freshness` | `current`, `stale`, `orphaned` | Against the current source block. `stale`: the source block changed since this translation (or since it was last confirmed). `orphaned`: the source block no longer exists. |
 | `publication` | `unpublished`, `published` (with `published_in_sha`) | Whether the text is on the default branch. |
 
-**Stale is a flag, not a workflow state**, deliberately: a segment that is `reviewed` and `stale` has to remember it was reviewed, so that an approved translation whose source got a comma fixed is one click from valid again. The user-facing label is derived: `stale` wins over `translated` and `reviewed`. Self-review does not change this: `reviewed` is still a distinct, explicit step.
+**Stale is a flag, not a workflow state**, deliberately: a typographic confirmation can return a `reviewed` segment to `reviewed` and `current` in one click. The user-facing label is derived: `stale` wins over `translated` and `reviewed` until triage. Self-review does not change this: `reviewed` is still a distinct, explicit step. A *substantive* confirmation does not keep the reviewed stamp (section 6.2).
 
 Two further, derived flags: `term_stale` (the glossary entry for a term in this segment changed after the translation, section 9) and `conflict` (section 5.4).
 
@@ -374,7 +379,7 @@ When a segment goes stale a human chooses (the annotation triage, adapted; there
 
 | Decision | Effect |
 |---|---|
-| **Still valid** | The translation stays, and records the new `source_hash` it is valid for. `workflow` is unchanged (`reviewed` stays `reviewed`) because the human who confirmed owns the decision; whether a *substantive* change should drop back to `translated` and need a fresh self-review is question 3. |
+| **Still valid** | The translation stays, and records the new `source_hash` it is valid for. If the source change was **substantive**, `workflow` drops back to `translated` and the segment needs a fresh self-review. If the change was typographic or otherwise non-substantive, `workflow` is unchanged (`reviewed` stays `reviewed`). |
 | **Update** | The human edits the translation; a new version is created; `workflow` goes back to `translated` and needs a fresh self-review. |
 | **Retranslate** | The old text is discarded as a starting point; the editor opens empty (with the old version available in history). |
 
@@ -536,17 +541,24 @@ GitHub Pages has no server-side redirect. The build also emits a static redirect
 
 - Titles in the navigation, breadcrumb, pager, search results and tooltips use the language's titles and carry `lang="en"` (they carry the book language today, reader SPEC §2.3).
 
-### 11.2 Fallback: page-level, not block-level
+### 11.2 Partial publication of a chapter
 
-**Recommendation:** an English chapter is **published only when every segment is `translated` or `reviewed`** (or `skipped`). Mixed-language pages are confusing to read, so the threshold is 100 percent, not a partial page. For a chapter not yet complete:
+**Decision:** a chapter may be published in English before every segment is `translated` or `reviewed`. There is no 100-percent gate and no automatic withdrawal of a chapter that has stale segments.
 
-- the URL `/en/<english-slug>/<piece>/` is generated and shows the **French** text inside `<article lang="fr">` with a banner "This chapter is not translated yet" and a link to the French canonical URL; `noindex`, canonical to the French page, and **not** listed in `hreflang`;
-- the navigation tree greys planned and untranslated pieces (it already does for `planned`), and shows per-chapter progress when the visitor is the owner (app mode only);
-- a chapter that is published and has stale segments stays published (a slightly outdated English text beats French for an English reader) and shows a discreet notice "The source text changed after this translation" with the stale count. A threshold above which the chapter is withdrawn is a book setting (question 4).
+**Default rendering (recommended; pending confirmation, section 17).** The English URL `/en/<english-slug>/<piece>/` is published when the chapter is listed. Inside the article:
+
+- segments that are `translated` or `reviewed` and `current` render in English, with `lang="en"` on the block if it is useful to mark the mix;
+- **untranslated or stale** segments render in **French**, with a visible “not yet translated” marker and `lang="fr"` on that block (stale English is not shown in place of the source);
+- the chapter chrome shows **translation progress** (for example, “12 of 40 segments translated”);
+- `<article>` may stay `lang="en"` as the page language, with the French blocks overriding via `lang="fr"`.
+
+A chapter with no translated segment yet is still reachable at the English URL, as a page of French blocks with markers, plus a link to the French canonical URL. Planned pieces stay grey in the navigation, as they already do.
+
+This presentation is the default the rest of the design assumes. Confirming or replacing it is the remaining sub-question in section 17.
 
 ### 11.3 `hreflang`, canonical, switcher
 
-Emit `<link rel="alternate" hreflang="fr">`, `hreflang="en"` and `hreflang="x-default"` (pointing at French) **only for chapters that exist in both languages**, using the slug map of section 11.1 (never the French id on the English side, never a redirect URL). Each page is canonical to itself; `<html lang>` is the chrome language and `<article lang>` the content language. The header gets a language switcher that follows the same map: the same piece id in the other language when that piece is published, otherwise the other language's book page. Sitemap entries per language, English entries under the translated slug.
+Emit `<link rel="alternate" hreflang="fr">`, `hreflang="en"` and `hreflang="x-default"` (pointing at French) for a pair of chapter URLs once the English URL is published, including a partially translated chapter (section 11.2), using the slug map of section 11.1 (never the French id on the English side, never a redirect URL). Each page is canonical to itself; `<html lang>` is the chrome language and `<article lang>` is `en` on an English URL, with `lang="fr"` on blocks that still show the French source. The header gets a language switcher that follows the same map: the same piece id in the other language when that piece has an English URL, otherwise the other language's book page. Sitemap entries per language, English entries under the translated slug.
 
 ### 11.4 Search
 
@@ -563,6 +575,10 @@ All additive, none touching the French rendering:
 5. A new endpoint family for the editor: `page.json` gains `lang`, `aligned_source`, and per-block segment ids (`data-seg`).
 
 The chrome (`aria-label`s, buttons) is already English; with English as the only target language, there is no message catalog to design.
+
+### 11.6 Colophon
+
+Each English book carries a short colophon (on the book home, and optionally in the back matter): **“Translated by Jean-Rémy Cligny. AI-assisted review.”** Origin proportions (how many segments were human-written versus later checked) are **not** shown. The data may still be stored for the translator; it is not part of the public credit line.
 
 ## 12. The editor
 
@@ -661,6 +677,7 @@ The schema enforces who may write what, as the annotation schema does: `reviewed
 
 - `workflow`: `untranslated` until a `translated` event; `translated` after it; `reviewed` after an `approve` with the same `source_hash`; back to `translated` after a new `translated` or a `request_changes`; `skipped` after `skipped`, `reopened` clears it.
 - `freshness`: `stale` after `source_changed` (unless the translation's `source_hash` already equals the new one); back to `current` by `stale_triaged` with `still_valid` (and the new hash) or by a `translated` whose `source_hash` equals the current source hash; `orphaned` after `source_removed`.
+- `workflow` after `still_valid`: unchanged when the source change was not substantive; set back to `translated` (and therefore in need of a fresh self-review) when the change was substantive (section 6.2).
 - `publication`: `published` when a `published` event records a real default-branch SHA whose file text equals the current text; any new `translated` makes it `unpublished` again until the next publication.
 - The projection is a cache: `tr rebuild-projection` replays the events into a scratch table and a test compares it with the live tables.
 
@@ -724,7 +741,7 @@ Sizes are relative effort (S: days, M: one to two weeks, L: several weeks), for 
 | **T0. Pilot** | Chapter 3 of `construire-agent-conversationnel` (`04-ch03.md`) translated by hand into `i18n/en/` (plain Markdown, no tool), including the system prompt and the Mermaid diagram; the style guide `i18n/en/STYLE.md`; the glossary `i18n.en` blocks for that book; measured throughput and pain list. | No | S | A real throughput figure, and enough experience to answer the remaining questions in section 17 that are about effort. |
 | **T1. Files and the CLI** | Segmenter and `assembleTarget` (a fence is one `code` / `code-output` segment); lock file; `reader check --i18n` (parity, hard checks, stale report, Python/JSON parse, runnable listings of section 3.3); `bs-i18n status`, `init`; English slugs and titles in `books.yml` (section 11.1), redirect pages from `/en/<book-id>/`, `hreflang` and the switcher map; English entries in `reader.yml`; glossary schema 2, the code-term map, and `gen-glossary --lang en`; the English site build. | **No** | M to L | An English chapter translated in Codespaces with any editor is validated in CI and published at `/en/<english-slug>/…` on GitHub Pages. |
 | **T2. Translation workspace** | `modules/translation`: schema `translation`, segment registry and `segment_reconcile` job, file ingestion, drafts, the translate view (side by side, iPad), glossary and memory panels, progress dashboards, the stale queue with bulk confirmation, patch-bundle publishing. | Yes | L | The owner translates a chapter entirely in the translation app; a French edit produces a correct stale queue; a published chapter round-trips through git. |
-| **T3. Review, AI, publishing** | Self-review view; annotations on `i18n/en/*.md` created through the annotation API (section 12.4, no import of the annotation module's internals); MCP checker tool set (section 14); PR publishing with a narrowly scoped identity (decision on D7, question 2). | Yes | M | A translated chapter is self-reviewed, can be annotated as a file, the AI checker has proposed findings that the owner has triaged, and the chapter is published by PR. |
+| **T3. Review, AI, publishing** | Self-review view; annotations on `i18n/en/*.md` created through the annotation API (section 12.4, no import of the annotation module's internals); MCP checker tool set (section 14); PR publishing with the dedicated `i18n/**` GitHub identity (section 5.5; D7 amended for this module). | Yes | M | A translated chapter is self-reviewed, can be annotated as a file, the AI checker has proposed findings that the owner has triaged, and the chapter is published by PR. |
 
 A later, optional addition — not a phase of this plan — is an offline editing buffer for the iPad. A PO or XLIFF export, if it ever becomes useful, can wait for the same reason. An English book PDF is an **export add-on** pointed at `i18n/en/`, not work for this module ([exports DESIGN](../exports/DESIGN.md) §6).
 
@@ -732,13 +749,9 @@ Dependencies: T1 uses `packages/reader`; T2 uses `packages/anchoring` and `packa
 
 ## 17. Open questions for the owner
 
-Recorded in section 0.1 and removed from this list: English only, `en-US`; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, as a module distinct from annotation, with no external translation tool and no PO or XLIFF requirement; the pilot is Chapter 3 of `construire-agent-conversationnel` (section 2.3) and is a later step; English book slugs are translated (section 11.1); code examples and quoted prompts are translated (section 3.3); the implementation lives in `jrcligny/book-studio` (`modules/translation`).
+Recorded in section 0.1 and removed from this list: English only, `en-US`; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, as a module distinct from annotation, with no external translation tool and no PO or XLIFF requirement; the pilot is Chapter 3 of `construire-agent-conversationnel` (section 2.3) and is a later step; English book slugs are translated (section 11.1); code examples and quoted prompts are translated (section 3.3); the implementation lives in `jrcligny/book-studio` (`modules/translation`); credit is a per-book colophon (“Translated by Jean-Rémy Cligny. AI-assisted review.”, no proportions); phase T3 uses a dedicated GitHub identity that only opens pull requests on branches touching `i18n/**` (D7 amended for this module; T2 keeps the patch bundle); a substantive change confirmed `still_valid` drops back to `translated` and needs a fresh self-review; partial publication of a chapter is allowed; the English edition follows the O'Reilly guide, with title case for heading levels A and B.
 
-1. **How is the translation credited?** A colophon per book (`origin` proportions, self-reviewed)? The design records the data; the display is a content decision.
-2. **Publishing and D7.** Phase T2 uses a patch bundle (no change to D7). Are you willing to allow, in phase T3, a narrowly scoped GitHub identity that opens pull requests on `i18n/**` branches (D7 changes), or do you prefer the Action that pulls from the service through Access, or to keep patching by hand?
-3. **Re-review after a stale change.** When a *substantive* source change is confirmed `still_valid`, should the segment stay `reviewed`, or drop back to `translated` and need a fresh self-review?
-4. **Publishing rules.** 100 percent of a chapter before it appears in English (recommended)? A threshold above which a chapter with stale segments is withdrawn?
-5. **Scope of `STYLE.md` for English.** Should the English edition follow the O'Reilly guide as the French `STYLE.md` says it adapts it (title case for headings of levels A and B, as the guide requires)? I assume yes.
+1. **Confirm the rendering of a partially translated chapter?** The default, already written into section 11.2, is: untranslated or stale segments render in French, with a visible “not yet translated” marker and `lang="fr"`, and the chapter shows translation progress. Is that the presentation you want, or should a partial chapter be shown some other way (for example, hiding untranslated blocks, or leaving stale English in place)?
 
 ## Appendix A. Worked example: one block through the pipeline
 

@@ -61,7 +61,7 @@ On `ML/pdf-du-livre`, `tools/pdf/` already produces a whole-book PDF for *De l'a
 - Take the title and subtitle from the book catalog, including an English title once `i18n.en` exists (section 6).
 - Live in `addons/pdf/`; the CSS and the Puppeteer printer move with it. The books repository keeps no copy of the toolchain.
 
-Migrating this branch is real work (a new HTML contract, a new source of structure, a Mermaid hand-off). It is not a one-day lift, which is why the recommended slot is after the annotation MVP (section 7).
+Migrating this branch is real work (a new HTML contract, a new source of structure, a Mermaid hand-off). It is not a one-day lift, which is why these add-ons come **after** the annotation MVP (section 7).
 
 ## 4. Cheat sheets: content versus tooling
 
@@ -83,9 +83,9 @@ An English PDF or an English cheat-sheet collection is a later idea. The add-on 
 
 ## 7. Priority
 
-Repository-wide order: **reader, then annotation MVP, then export add-ons, then translation** (README). Export add-ons come after the annotation MVP because the current focus is the reader and annotation, and because migrating the PDF chain off pandoc is not cheap.
+**Decision (2026-12-07):** export add-ons are built **after** the annotation MVP. Repository-wide order: **reader, then annotation MVP, then export add-ons, then translation** (README).
 
-**Open question.** Should the PDF and cheat-sheet add-ons be built *before* the annotation MVP, given that unmerged branches already exist? The recommendation is no: the migration still has to land on the shared reader, and annotation is the product being built next. If you want a printable PDF sooner, the add-ons can be slotted between the reader and the annotation MVP, at the cost of delaying that MVP.
+The existing unmerged PDF and cheat-sheet branches do not move this work earlier: migrating off pandoc onto the shared reader is not a cheap move of CSS, and annotation is the product being built next.
 
 ## 8. Future add-ons (ideas only)
 
