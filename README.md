@@ -1,22 +1,66 @@
 # book-studio
 
-Specifications for a tool around AI-generated books: a shared Markdown **reader**, an **annotation** service with an MCP server so that Grok can assist human review, and — planned — a tool for the **manual translation** of each book.
+Specifications and, in time, the implementation of a studio around AI-generated books: a shared Markdown **reader**, an **annotation** module with an MCP server so that Grok can assist human review, **export add-ons** (book PDF, cheat sheets), and a later **translation** module for a manual English edition of each book.
 
-**Status: specification stage.** The annotation service is not implemented yet. The reader library exists as code in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). A translation workflow is not specified yet (see the open question in the annotation SPEC).
-
-## Documents
-
-- [Annotation service specification](docs/annotations/SPEC.md)
-- [Event schema](docs/annotations/annotation-event.schema.json) and [sample export](docs/annotations/example.jsonl)
-- [Reader specification](docs/reader/SPEC.md)
+**Status: specification stage.** Nothing in this repository is implemented yet, except the documents. The reader **code** currently lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). The recommendation is to move it here, to `packages/reader`; that move is still an open question (reader SPEC, annotation SPEC §17 item 20). The books themselves stay in `ai-generated-books`.
 
 Language: the specifications, the schema and all technical documentation are in English. The books stay in French.
 
-## What lives where
+## Documents
 
-This repository owns both specifications and the event schema. It is also where the service (app, Helm chart, Flux manifests) will be implemented.
+- [Reader specification](docs/reader/SPEC.md)
+- [Annotation service specification](docs/annotations/SPEC.md)
+- [Event schema](docs/annotations/annotation-event.schema.json) and [sample export](docs/annotations/example.jsonl)
+- [Translation design](docs/translation/DESIGN.md) (later phase)
+- [Exports design](docs/exports/DESIGN.md) (PDF, cheat sheets and other add-ons)
 
-The books, their category files, the GitHub Pages site, and — for now — the reader **code** remain in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books). The service will consume the reader as a versioned npm package. Whether to move that code here is an open question (annotation SPEC §17); the recommendation is to move it eventually, so that the specifications and the code stay in one place.
+## Priorities
+
+Work proceeds in this order. Translation is specified, but it is not the next thing to build.
+
+1. **Reader** — finish and consume the shared renderer, source maps and site shell (and, if agreed, move the code into `packages/reader`).
+2. **Annotation MVP** — capture, storage, triage, the reading app, the MCP server for Grok.
+3. **Export add-ons** — book PDF (O'Reilly 7 × 9.19 in) and A4 chapter cheat sheets, after the annotation MVP. An earlier slot is an [open question](docs/exports/DESIGN.md#7-priority) if migrating the existing unmerged PDF branch is judged more urgent.
+4. **Translation** — manual English edition, including a one-chapter pilot. After the items above.
+
+## Module layout
+
+```text
+book-studio/
+  packages/
+    reader/            # renderer, source maps, site shell
+    anchoring/         # content-based anchors: exact + prefix + suffix, fuzzy hunk apply, triage primitives
+    platform/          # shared but thin: Access JWT, git mirror, ULID, event-envelope helpers
+  modules/
+    annotation/        # tables, events, UI routes, MCP tools (schema `annotation`)
+    translation/       # later: tables, events, UI routes, MCP tools (schema `translation`)
+  addons/
+    pdf/               # whole-book PDF, O'Reilly 7 × 9.19 in print format
+    cheatsheet/        # A4 revision-sheet template and builder
+  charts/annot/        # Helm chart of the annotation module (to be added)
+  deploy/              # Flux manifests, cluster entrypoint
+  infra/terraform/     # Cloudflare, OVH object storage
+  docs/
+    reader/
+    annotations/
+    translation/
+    exports/
+  .devcontainer/
+  .github/workflows/
+```
+
+The books, their category files, hand-written cheat-sheet sources, `book.yml` / `books.yml`, and the GitHub Pages site remain in `jrcligny/ai-generated-books`.
+
+## Dependency rules
+
+- **Shared core** is only `packages/reader`, `packages/anchoring` and `packages/platform`.
+- **`modules/annotation` and `modules/translation` do not import each other.** Each owns its Postgres schema, events, UI routes and MCP tools.
+- **Add-ons** depend on `packages/reader` and on the book configuration. They do not import the annotation or translation modules. An English PDF, later, is just the reader pointed at `i18n/en/` files, if those files exist in git.
+- `packages/reader` depends on nothing in `modules/` or `addons/`.
+- `packages/anchoring` may use `packages/reader` for `normalizeSource` and block ranges. It does not depend on a module.
+- `packages/platform` depends on neither module.
+
+Annotations on a translated chapter do not couple the two modules: the annotation target is a file path such as `<book>/i18n/en/03-ch02.md`, plus an optional `lang` derived from that path. The annotation module treats it as another Markdown file in the git tree at a SHA (translation DESIGN §12.4, annotation SPEC §3.6).
 
 ## License
 

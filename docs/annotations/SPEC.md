@@ -13,8 +13,10 @@ Related files:
 - [`annotations/categories.base.yml`](https://github.com/jrcligny/ai-generated-books/blob/feat/reader/annotations/categories.base.yml): base list of annotation categories (in the books repository, on `feat/reader`)
 - [`../reader/SPEC.md`](../reader/SPEC.md): specification of the reader (renderer, source map, site URLs, endpoints, annotation-app mode, published package)
 - [`tools/reader/README.md`](https://github.com/jrcligny/ai-generated-books/blob/feat/reader/tools/reader/README.md): reader commands and usage (code still in the books repository, on `feat/reader`)
+- [`../translation/DESIGN.md`](../translation/DESIGN.md): design of the later translation module (a sibling of this one, not part of it)
+- [`../exports/DESIGN.md`](../exports/DESIGN.md): design of the export add-ons (PDF, cheat sheets)
 
-This repository is `jrcligny/book-studio`. It owns this specification, the reader specification and the event schema. The service will be implemented here. The reader **code** still lives in the books repository for now (section 3.5).
+This repository is `jrcligny/book-studio`. It owns the specifications and will hold the implementation, as a monorepo of packages, modules and add-ons (section 3.5). The reader **code** still lives in the books repository for now; the recommendation is to move it to `packages/reader` (section 17, question 20).
 
 Marking: **proposal** means a recommendation the owner has been told about and has not formally decided. Everything else in the infrastructure sections is a decision.
 
@@ -83,6 +85,8 @@ The books in this repository are AI-generated. Human review produces remarks on 
 | D13 | Anchors are content-based hunks. | `exact` + `prefix` + `suffix` are authoritative; a stored position is an optional hint (section 5.1). |
 | D14 | **GitOps with Flux from one repository.** | The service repository holds the app, the Helm chart and the Flux manifests; images are built by GitHub Actions to GHCR; secrets are SOPS + age (sections 3.5 and 13.2). |
 | D15 | Development from an iPad: Safari and GitHub Codespaces. | A devcontainer and a Postgres container; no local cluster (section 13.9). |
+| D16 | **Annotation and translation are separate modules.** | Separate Postgres schemas, events, UI routes and MCP tools. Neither module imports the other. They share only `packages/reader`, `packages/anchoring` and `packages/platform` (section 3.5). |
+| D17 | **Priority: reader, then annotation MVP, then export add-ons, then translation.** | Translation is specified and lives in this repository, but it is not the next thing to build (README, translation DESIGN §16). |
 
 Why not keep JSONL in the repository (the previous design): the journals needed `merge=union` plus conflict rules between branches, a CI that re-anchored and pushed commits, a squash-merge workaround with a post-merge job, comments public with the repository, and no way to query. A database removes those problems.
 
@@ -154,47 +158,79 @@ All JSON endpoints are under `/api/v1`. Every route requires a valid Access JWT 
 
 ### 3.5 Repositories, GitOps and the reader package
 
-This repository, `jrcligny/book-studio`, **owns both specifications** (this document and the [reader specification](../reader/SPEC.md)), the event schema and the sample export. The annotation service, its Helm chart, the Flux manifests and the Terraform of the stack will be implemented here as well. There is no `tools/annot/` in the books repository.
+This repository, `jrcligny/book-studio`, **owns the specifications** (this document, the [reader specification](../reader/SPEC.md), the [translation design](../translation/DESIGN.md) and the [exports design](../exports/DESIGN.md)), the event schema and the sample export. The implementation lives here as well, as a monorepo of packages, modules and add-ons. There is no `tools/annot/` in the books repository.
 
-The books repository ([`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books)) stays the books, the category files and the GitHub Pages site. The reader **code** (`tools/reader`) also still lives there, for now, and is published as a versioned npm package (below). That split — specs here, reader code there — is an **open question** (section 17): the recommendation is to move the reader code into this repository eventually, because the service consumes it and the specifications must stay in sync with the code.
+The books repository ([`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books)) stays the books, the category files, hand-written cheat-sheet sources, and the GitHub Pages site. The reader **code** (`tools/reader`) also still lives there, for now, and is published as a versioned npm package (below). **Recommendation:** move that code to `packages/reader` in this repository, so the specification and the code stay in one place. The move is still an **open question** (section 17, item 20).
 
-**One repository or two for the service (decision: one).** The owner wants "everything driven from one GitHub repo". A split into an app repository and a GitOps repository is the usual pattern when several teams or several clusters are involved; here there is one developer, one cluster and one service, so the split would only add a second repository to keep in step and a cross-repo token for image bumps. The trade-off accepted: an application commit and a deployment commit share one history, and a deployment-only change (a values edit) re-runs no image build because the workflow is path-filtered.
+**Annotation and translation are two modules (decision D16).** They share only `packages/reader`, `packages/anchoring` and `packages/platform`. Each owns its Postgres schema (`annotation`, `translation`), its events, its UI routes and its MCP tools. **Neither imports the other.** Export add-ons (`addons/pdf`, `addons/cheatsheet`) depend on the reader and the book configuration only; they do not import either module ([exports DESIGN](../exports/DESIGN.md)).
+
+**One repository or two for the service (decision: one).** The owner wants "everything driven from one GitHub repo". A split into an app repository and a GitOps repository is the usual pattern when several teams or several clusters are involved; here there is one developer, one cluster and one studio, so the split would only add a second repository to keep in step and a cross-repo token for image bumps. The trade-off accepted: an application commit and a deployment commit share one history, and a deployment-only change (a values edit) re-runs no image build because the workflow is path-filtered.
 
 ```text
 book-studio/
-  apps/annot/                        # service source: app, worker, CLI (to be added)
-  charts/annot/                      # Helm chart (to be added)
+  packages/
+    reader/                          # renderer, source maps, site shell
+                                     # (code today: ai-generated-books/tools/reader)
+    anchoring/                       # exact + prefix + suffix, fuzzy hunk apply, triage primitives
+    platform/                        # Access JWT, git mirror, ULID, event-envelope helpers
+  modules/
+    annotation/                      # app, worker, CLI, SQL (schema annotation), UI, MCP
+    translation/                     # later: same shape, schema translation; does not import annotation
+  addons/
+    pdf/                             # whole-book PDF, O'Reilly 7 × 9.19 in
+    cheatsheet/                      # A4 revision-sheet template and builder
+  charts/annot/                      # Helm chart of the annotation module (to be added)
   deploy/
     clusters/vps/                    # Flux entrypoint for the single cluster
       flux-system/                   # created by `flux bootstrap`
       infrastructure.yaml            # Kustomization: operators and cloudflared
-      apps.yaml                      # Kustomization: the annot HelmRelease
+      apps.yaml                      # Kustomization: HelmReleases
     infrastructure/                  # CloudNativePG operator + barman plugin, cloudflared, namespaces
     apps/annot/                      # HelmRelease, values, SOPS-encrypted Secrets, Cluster, ObjectStore
+    apps/translation/                # later
   infra/terraform/                   # Cloudflare (tunnel, Access apps, policies, DNS), OVH object storage
   .devcontainer/                     # Codespaces (section 13.9)
   docs/annotations/                  # this SPEC, schema, example
   docs/reader/                       # reader SPEC
-  .github/workflows/                 # build image to GHCR, release, validate manifests
+  docs/translation/                  # translation DESIGN
+  docs/exports/                      # exports DESIGN
+  .github/workflows/                 # build images to GHCR, release, validate manifests
 ```
 
 | What | Where |
 |---|---|
-| Books, `book.yml`, category files, GitHub Pages site | `jrcligny/ai-generated-books` |
-| Reader **code** (`tools/reader`) | `jrcligny/ai-generated-books` for now, **published as a versioned npm package** (below). Moving it here is the recommended next step (section 17) |
-| This specification, the reader specification, `annotation-event.schema.json`, `example.jsonl` | **This repository**, `docs/annotations/` and `docs/reader/` |
-| Service code (`annot-app`, `annot-worker`, `annot` CLI), Helm chart, SQL migrations, Flux manifests, Terraform | This repository (to be added) |
+| Books, `book.yml`, category files, hand-written cheat-sheet sources, GitHub Pages site | `jrcligny/ai-generated-books` |
+| Reader **code** | `jrcligny/ai-generated-books` (`tools/reader`) for now, **published as a versioned npm package** (below). Recommended move: `packages/reader` in this repository (section 17, item 20) |
+| Anchoring library, platform helpers | This repository, `packages/anchoring` and `packages/platform` (to be added) |
+| Specifications and designs | This repository, `docs/` |
+| Annotation module (app, worker, CLI, SQL, MCP) | This repository, `modules/annotation` (to be added) |
+| Translation module | This repository, `modules/translation` (later; translation DESIGN) |
+| Export add-ons (PDF, cheat sheets) | This repository, `addons/` (exports DESIGN) |
+| Helm charts, Flux manifests, Terraform | This repository, `deploy/` and `infra/terraform/` (to be added) |
 | The k3s cluster and the OVH VPS | Provisioned once by hand or by the Terraform of this repository; nothing else in the cluster is assumed |
 
 **Build and deploy.** GitHub Actions builds the image and pushes it to **GHCR**, tagged with the commit SHA (and a semver tag on release). Flux (`HelmRelease`, `Kustomization`) deploys what the repository says. The image tag in the HelmRelease values is changed by the release workflow in the same repository (a commit by the workflow). **Flux image automation** (`ImageRepository`, `ImagePolicy`, `ImageUpdateAutomation`) is an option, not the default: it needs a Flux deploy key with *write* access, which is one more credential with push rights living in the cluster. Flux itself pulls with a read-only deploy key (the default of `flux bootstrap github`), on a polling `interval`; there is no Flux webhook receiver, because nothing is exposed (section 13.3).
 
-**How the service consumes the reader.** It does not vendor `tools/reader` as a git submodule (a moving branch, no useful version, painful CI). It depends on a **versioned npm package** published from the books repository (for as long as the code lives there) to GitHub Packages, from a release workflow there (a tag such as `reader-v1.2.3`). The contract of that package — semver, the `render()` API, the source map format, and which loaders are exported — is defined in the reader SPEC §14. The service pins a version in its lockfile; the build workflow authenticates to GitHub Packages with the workflow's token. A breaking change of the reader is a new major of the package, adopted deliberately by the service. If the code moves here, the package is published from this repository instead, and the contract stays the same.
+**How the annotation module consumes the reader.** It does not vendor `tools/reader` as a git submodule (a moving branch, no useful version, painful CI). It depends on a **versioned npm package** (`packages/reader` once the code has moved, and until then the package published from the books repository) on GitHub Packages, from a release workflow (a tag such as `reader-v1.2.3`). The contract of that package — semver, the `render()` API, the source map format, and which loaders are exported — is defined in the reader SPEC §14. The module pins a version in its lockfile; the build workflow authenticates to GitHub Packages with the workflow's token. A breaking change of the reader is a new major of the package, adopted deliberately. If the code moves here, the package is published from this repository, and the contract stays the same. The translation module and the export add-ons consume the same package, independently.
 
-**Event schema and the two specifications.** They live in this repository: the service is the only writer and validator of events, so the schema must version with the code that stores the payload, and the reader specification must stay in sync with the reader code (section 17). Category files stay in the books repository: they are book configuration, reviewed with the text. Pointers left in `ai-generated-books` (`docs/annotations/` on `docs/annotation-spec`, and `tools/reader/SPEC.md` on `feat/reader`) should refer here.
+**Event schema and the specifications.** They live in this repository: the annotation module is the only writer and validator of *annotation* events, so `annotation-event.schema.json` must version with `modules/annotation`. The translation module will have its own schema, in its own tree. The reader specification must stay in sync with the reader code (section 17). Category files stay in the books repository: they are book configuration, reviewed with the text. Pointers left in `ai-generated-books` (`docs/annotations/` on `docs/annotation-spec`, and `tools/reader/SPEC.md` on `feat/reader`) should refer here.
+
+### 3.6 Annotations on translated files, without coupling
+
+A translated chapter, once it exists in git, is just another Markdown file (for example `<book>/i18n/en/03-ch02.md`). The annotation module captures, stores and triages remarks on it with the same anchoring as on a French chapter (section 5). It does **not** import `modules/translation` and does not read translation tables or lock files.
+
+- The target `source` is the file path in the books repository.
+- An optional `lang` on the annotation (`fr` by default) may be denormalised from a path of the form `i18n/<lang>/…`, as a filter for the UI and for MCP. It is not a foreign key into the translation module.
+- Category files next to that tree (`<book>/i18n/en/annotation-categories.yml`) are loaded by the existing category rules (section 6.1), if present.
+- Re-anchoring after a default-branch commit that changes the English file is this module's usual worker, on that path. The translation module may, on the same commit, mark translation segments stale; that is a separate event stream.
+
+Side-by-side display of the French source next to an English annotation, if wanted, belongs in the translation UI, which may call this module's API as a client (translation DESIGN §12.4).
 
 ## 4. Data model
 
 ### 4.1 Tables
+
+These tables live in a Postgres schema named **`annotation`**. The translation module uses a separate schema, `translation`, and must not be referenced from here.
 
 | Table | Content | Mutability |
 |---|---|---|
@@ -2036,11 +2072,9 @@ Carried over:
 17. **Annotations on `PLAN.md` and `STYLE.md`.** The schema accepts any `.md` file of a book. Should they be annotated with the same service?
 18. **Per-book categories.** The `workshop`, `listing` and `math` additions on `feat/reader` are proposals awaiting validation.
 19. **Workflow scope.** `ci/reader.yml` is stored under `tools/reader/ci/` because the token that pushed `feat/reader` has no `workflow` scope. Still relevant, and the same applies to the CI notifier of section 10.7 A? (The reader's own workflow, build and deploy of Pages, and the reader package release workflow of reader SPEC §14, still need to be installed.)
-20. **Move the reader code into this repository?** Today the reader **specification** lives here and the **code** stays in `jrcligny/ai-generated-books` (`tools/reader`), published as an npm package from there. **Recommendation: yes, eventually.** The service consumes the package, and the specification must stay in sync with the code; a split across two repositories and two pull requests is how they drift. The books, category files and the GitHub Pages site stay in `ai-generated-books`. The package name and the publishing workflow would move with the code (reader SPEC §14).
+20. **Move the reader code into this repository?** Today the reader **specification** lives here and the **code** stays in `jrcligny/ai-generated-books` (`tools/reader`), published as an npm package from there. **Recommendation: yes, to `packages/reader`.** The annotation module, the translation module and the export add-ons all consume the package, and the specification must stay in sync with the code; a split across two repositories and two pull requests is how they drift. The books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The package name and the publishing workflow would move with the code (reader SPEC §14). This remains open until the owner confirms the move.
 
-21. **Manual translation of each book.** The owner wants the review tool extended so that a human can produce a manual translation of each work. This is not specified yet. Shape to decide: is it part of this same service (a translation view next to the annotation reading view, with segment-level progress and review), a sibling tool in this repository, or a later, separate design? How does it relate to annotations (remarks on the source, remarks on the translation, alignment between the two)?
-
-Resolved in this revision: GitHub OAuth, the collaborator check and the GitHub App (replaced by Cloudflare Access, a configuration allowlist and a read-only deploy key); Traefik, cert-manager for ingress, Let's Encrypt and ports 80 and 443 (replaced by a Cloudflare Tunnel with a deny-all firewall); webhooks as the trigger (replaced by polling); JSONL as the AI's input (replaced by MCP); where the stack runs (OVH VPS with single-node k3s, Postgres on the VPS by default); one repository for the app, chart and Flux manifests; SOPS and age for secrets; the DNS zone of an existing OVH domain moves to Cloudflare (section 13.3); both VPS sizes stay in the spec, with 8 GB and full CloudNativePG backups recommended and 4 GB plus a nightly `pg_dump` as the fallback (section 13.5); an AI never resolves, triages or reopens — it only proposes a verdict, optionally with a SHA, and a human validates it (section 11.6); this repository is `jrcligny/book-studio` (reader, annotation service, and a planned tool for manual translation of each book) and owns both specifications and the event schema, while the reader code still lives in `ai-generated-books` for now (section 3.5).
+Resolved in this revision: GitHub OAuth, the collaborator check and the GitHub App (replaced by Cloudflare Access, a configuration allowlist and a read-only deploy key); Traefik, cert-manager for ingress, Let's Encrypt and ports 80 and 443 (replaced by a Cloudflare Tunnel with a deny-all firewall); webhooks as the trigger (replaced by polling); JSONL as the AI's input (replaced by MCP); where the stack runs (OVH VPS with single-node k3s, Postgres on the VPS by default); one repository for the app, chart and Flux manifests; SOPS and age for secrets; the DNS zone of an existing OVH domain moves to Cloudflare (section 13.3); both VPS sizes stay in the spec, with 8 GB and full CloudNativePG backups recommended and 4 GB plus a nightly `pg_dump` as the fallback (section 13.5); an AI never resolves, triages or reopens — it only proposes a verdict, optionally with a SHA, and a human validates it (section 11.6); this repository is `jrcligny/book-studio` (packages, an annotation module, export add-ons, and a later translation module) and owns the specifications and the event schema, while the reader code still lives in `ai-generated-books` for now, with a recommended move to `packages/reader` (section 3.5, question 20). Question 21 (manual translation) is answered: a sibling module in this repository, `modules/translation`, specified in [`docs/translation/DESIGN.md`](../translation/DESIGN.md), built after the reader, the annotation MVP and the export add-ons; annotations on translated files use a file path and do not couple the two modules (section 3.6).
 
 Resolved earlier: the capture UI (reading view of `tools/reader`, with the DOM `Range` converted by `rangeToBlockOffsets` and `renderedRangeToSource`, section 5.2); "CI writes" and "protected branch token" (the service writes to its own database, not to the repository); "privacy of threads" (threads are in the database, behind Access); the service in its own repository and the reader as a versioned package (section 3.5); the S3-compatible object storage stays provider-agnostic, with OVH Object Storage recommended (section 15.2); no required check run, no pull request dry-run and no staged decisions (section 10); anchors are content-based hunks, `TextPositionSelector` an optional hint (section 5.1).
 
