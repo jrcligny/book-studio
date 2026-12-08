@@ -1,0 +1,20 @@
+{
+  "name": "@book-studio/anchoring",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Content-based annotation anchors: exact quote, prefix and suffix, fuzzy hunk apply, triage signals",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@jrcligny/reader": "*",
+    "diff-match-patch": "^1.0.5"
+  }
+}

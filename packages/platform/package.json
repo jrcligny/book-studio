@@ -1,0 +1,21 @@
+{
+  "name": "@book-studio/platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared helpers: ULID, event schema validation, canonical JSONL, git mirror",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "ulid": "^3.0.1"
+  }
+}
