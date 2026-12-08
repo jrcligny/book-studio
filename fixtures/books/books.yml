@@ -1,0 +1,6 @@
+books:
+  - id: echantillon
+    title: Échantillonnage
+    lang: fr
+    dir: echantillon
+    status: writing

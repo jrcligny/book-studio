@@ -1,0 +1,38 @@
+# Local fixture categories. The example colour is amber: book-studio chrome does not use green.
+categories:
+  - id: style
+    label: Style
+    label_fr: Style
+    color: "#7c3aed"
+    default_action: rewrite
+    description: Voice, register, typography, agreement
+  - id: clarify
+    label: Clarify
+    label_fr: À éclaircir
+    color: "#2563eb"
+    default_action: rewrite
+    description: The target reader does not understand
+  - id: fact_check
+    label: Fact check
+    label_fr: Vérifier un fait
+    color: "#dc2626"
+    default_action: verify
+    description: Doubtful number, quote or reference
+  - id: consistency
+    label: Inconsistency
+    label_fr: Incohérence
+    color: "#ea580c"
+    default_action: rewrite
+    description: Contradicts another passage
+  - id: structure
+    label: Structure
+    label_fr: Structure
+    color: "#ca8a04"
+    default_action: move
+    description: Order of ideas or placement of a callout
+  - id: example
+    label: Missing example
+    label_fr: Manque d'exemple
+    color: "#b45309"
+    default_action: add_example
+    description: Abstract notion without an example

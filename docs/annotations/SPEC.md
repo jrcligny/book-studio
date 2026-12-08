@@ -274,7 +274,7 @@ CREATE TABLE events (
   recorded_at    timestamptz NOT NULL DEFAULT now(),
   CHECK (payload->>'event_id' = event_id),
   CHECK (payload->>'annotation_id' = annotation_id),
-  CHECK (type IN ('created','commented','reanchored','status_changed','resolved','reopened','triaged')),
+  CHECK (type IN ('created','commented','reanchored','status_changed','resolved','reopened','triaged','recategorized')),
   CHECK (coalesce(payload->>'resolved_in_sha','') <> 'pending')   -- 'pending' is not used; kept as a safety net
 );
 CREATE INDEX events_annotation_idx ON events (annotation_id, seq);
@@ -2181,3 +2181,23 @@ Quotes (`exact`, `prefix`, `suffix`) are French because they are copied from the
 | 19 | `recategorized` D, `style` → `consistency` | A category change outside triage, after D has been kept |
 
 Rows 12–19 are the post-merge sequence on the default branch: the service re-anchors, the human triages D, the AI proposes a resolution SHA for A, the human accepts it, and D is recategorised. `seq` is the order. The categories used (`style`, `clarify`, `example`, `consistency`) belong to the base list, so they are valid for every book.
+
+## 18. Implementation notes (annotation MVP)
+
+These defaults were taken where the specification left a gap, or where the schema and a SQL snippet disagreed. They are what the code does.
+
+1. The `events.type` check includes `recategorized`. The snippet previously listed in §4.2 omitted it; §4.3 and the JSON Schema already defined the type. The snippet in §4.2 now matches the migration.
+2. There is no `anchor_state` value `ambiguous`. An ambiguous match is stored as `anchor_state: drifted` and `method: ambiguous`. Competing places are recomputed when the passage is read; they are not a field on the event (the schema rejects unknown properties).
+3. Dismissing a verdict is a human `commented` event with `reply_to` set to the verdict's `event_id`. The verdicts view hides an annotation once a human has commented, changed its status, triaged it or resolved it after the latest verdict. No new event type was added.
+4. `POST /api/v1/reconcile` runs `advance_default` in the request, under `pg_try_advisory_xact_lock`. There is no separate worker in this MVP and no GitHub polling. `ANNOT_INLINE_JOBS=0` is reserved and does not start a worker yet.
+5. `AUTH_MODE=dev` is accepted only when `NODE_ENV` is not `production`. The dev role comes from `X-Annot-Dev-Role` (default `reviewer` on the UI, `ai-writer` on `/mcp`). Human state-changing requests require `X-Annot-Request: 1`. The `Origin` host must match the `Host` header or the request URL host, so `localhost` and `127.0.0.1` both work.
+6. Before the first reconcile, capture uses the local default-branch tip. `processed_sha` stays null until Reconcile now or the Action. The first reconcile records that tip and does not re-anchor.
+7. The reader package name is `@jrcligny/reader`. It is not published in this MVP.
+8. `anchor_method`, `anchor_score` and `surrounding` are columns on the projection so the UI can filter them. They are rebuilt from events.
+9. A stored prefix and suffix must match in full. They are already shortened at capture when the quote sits at the edge of the file.
+10. Search in the annotation app is a server-side substring match on the remark, the suggestion and the category. It is not Pagefind.
+11. The books checkout is `BOOKS_PATH`. `BOOKS_REMOTE`, `BOOKS_DEPLOY_KEY` and `BOOKS_KNOWN_HOSTS` are optional; with no remote, reconcile reads the local branch tip.
+12. `annot import` is not implemented. An import, when it is, validates the schema and does not re-check that the sample SHAs exist in the mirror (Appendix A uses fictitious SHAs).
+13. The scope guard of §11.7 (80 non-whitespace code points, protected categories) is not implemented yet. Category removal is reported on `repo_state.category_alert` after reconcile.
+14. Chrome does not use green. Category colours from the book are unchanged. The fixture's example colour is amber (`#b45309`). The annotation stylesheet recolours the reader's key and tip callouts away from green; `packages/reader` itself is unchanged.
+15. Workflow files live in `deploy/workflows/` until the owner copies them. Nothing is written under `.github/workflows`.

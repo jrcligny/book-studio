@@ -1,0 +1,14 @@
+id: echantillon
+title: Échantillonnage
+lang: fr
+caption_style: dash
+parts:
+  - id: body
+    title: null
+    chapters:
+      - id: chapter-2
+        file: 02-tirage.md
+        kind: chapter
+        number: 2
+        title: "Chapitre 2 — Le tirage au sort"
+        status: written
