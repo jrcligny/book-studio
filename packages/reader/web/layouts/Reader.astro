@@ -1,0 +1,83 @@
+---
+// Page shell: English chrome (lang="en"), theme applied before first paint,
+// React islands for navigation, search, theme and glossary tooltips.
+import '@/styles/global.css';
+import { getSite } from '@/lib/site';
+import { SiteHeader } from '@/components/reader/SiteHeader';
+import { SideNav } from '@/components/reader/SideNav';
+import { GlossaryPopover } from '@/components/reader/GlossaryPopover';
+
+interface Props { title: string; book?: string; chapter?: string; description?: string }
+const { title, book, chapter, description } = Astro.props;
+const site = getSite();
+const base = site.base;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    <script is:inline>
+      // Apply the stored or system theme before first paint (no flash).
+      (() => {
+        let t = null;
+        try { t = localStorage.getItem('reader-theme'); } catch {}
+        const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-background text-foreground antialiased" data-base={base} data-book={book ?? ''} data-chapter={chapter ?? ''}>
+    <a href="#content" class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
+    <SiteHeader client:load base={base} nav={site.nav} currentBook={book} currentChapter={chapter} />
+    <div class="flex">
+      <aside class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-72 shrink-0 border-r bg-sidebar lg:block">
+        <SideNav client:load nav={site.nav} currentBook={book} currentChapter={chapter} />
+      </aside>
+      <main id="content" tabindex="-1" class="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <slot />
+      </main>
+    </div>
+    {book && <GlossaryPopover client:idle dataUrl={`${base}${book}/glossary.json`} />}
+    <script>
+      // Mermaid diagrams: the source stays in <pre class="mermaid-src"> (annotatable);
+      // the SVG is drawn in the generated sibling and redrawn when the theme changes.
+      const blocks = [...document.querySelectorAll<HTMLElement>('.mermaid-block')];
+      if (blocks.length) {
+        (async () => {
+          const { default: mermaid } = await import('mermaid');
+          let n = 0;
+          const draw = async () => {
+            const dark = document.documentElement.classList.contains('dark');
+            mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
+            for (const b of blocks) {
+              const src = b.querySelector('pre.mermaid-src')!.textContent ?? '';
+              const out = b.querySelector<HTMLElement>('.mermaid-svg')!;
+              try {
+                const { svg } = await mermaid.render(`mmd-${++n}`, src);
+                out.innerHTML = svg;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'mermaid-toggle';
+                const sync = () => (btn.textContent = b.classList.contains('show-source') ? 'Hide diagram source' : 'Show diagram source');
+                sync();
+                btn.addEventListener('click', () => { b.classList.toggle('show-source'); sync(); });
+                out.append(btn);
+                b.classList.add('rendered');
+              } catch (err) {
+                out.textContent = `Diagram not rendered: ${(err as Error).message}`;
+              }
+            }
+          };
+          await draw();
+          window.addEventListener('reader:themechange', () => { draw(); });
+        })();
+      }
+    </script>
+  </body>
+</html>
