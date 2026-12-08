@@ -809,6 +809,17 @@
         "proposed_resolved_in_sha": {
           "$ref": "#/$defs/sha",
           "description": "Optional default-branch SHA proposed for a later human resolution (SPEC section 11.6). Does not change status. Allowed only when verdict is present. The service checks that the SHA is on the default branch's history; a human must still write the resolved event."
+        },
+        "pr": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional pull-request number in the books repository. Same meaning as 'pr' on a resolved event. A link for the thread; it does not resolve the annotation."
+        },
+        "pr_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "description": "Optional URL of the related pull request in the books repository. A link shown in the annotation thread. It does not resolve the annotation, and the service does not fetch the pull request (SPEC decision D21)."
         }
       },
       "required": [
@@ -997,6 +1008,12 @@
         },
         "note": {
           "type": "string"
+        },
+        "pr_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "description": "Optional URL of the related pull request. Complements the optional PR number 'pr'. Never a substitute for resolved_in_sha, and never a resolution by itself (SPEC decision D21)."
         }
       },
       "required": [
@@ -1132,6 +1149,12 @@
         },
         "duplicate_of": {
           "$ref": "#/$defs/ulid"
+        },
+        "pr_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "description": "Optional URL of the related pull request. Complements the optional PR number 'pr'. Never a substitute for resolved_in_sha, and never a resolution by itself (SPEC decision D21)."
         }
       },
       "required": [

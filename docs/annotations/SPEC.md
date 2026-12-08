@@ -92,6 +92,7 @@ The books in this repository are AI-generated. Human review produces remarks on 
 | D18 | **Access identity provider is GitHub. The owner is the only allowlisted human.** | Further people and roles can be added later. There is no one-time PIN and no Google IdP (section 14). |
 | D19 | **The reader is implemented in this repository, as `packages/reader`.** | The books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The code still lives in `tools/reader` there until the move is done (section 3.5). |
 | D20 | **Postgres is CloudNativePG on the VPS.** | A single instance, with the Barman plugin on an 8 GB VPS recommended; a 4 GB VPS with a nightly `pg_dump` remains the documented fallback (section 13.5). An OVH managed database is not chosen. |
+| D21 | **Merging a pull request on the books repository never resolves annotations automatically** (2026-12-08). | The owner always validates resolution in book-studio. The triage queue and the verdicts-to-validate view stay the primary validation surface. The AI never marks an annotation resolved. Discussion of the remark lives in the annotation's thread in book-studio, which may link the related pull request (`pr_url` and/or the PR number stored as `pr`). Pull-request review comments are not synced, and the service never writes to GitHub. A reconcile notification may include PR metadata (PR number, merge SHA, `merged_by`) for display only — “PR #N merged” next to the linked annotations and verdicts. It does not change status, and the service never reads pull-request text (sections 8.2, 10.3, 11.6). |
 
 Why not keep JSONL in the repository (the previous design): the journals needed `merge=union` plus conflict rules between branches, a CI that re-anchored and pushed commits, a squash-merge workaround with a post-merge job, comments public with the repository, and no way to query. A database removes those problems.
 
@@ -157,7 +158,7 @@ All JSON endpoints are under `/api/v1`. Every route requires a valid Access JWT 
 | `GET /api/v1/annotations/{id}` | Projection and events of one annotation |
 | `POST /api/v1/batches` | Build or register a batch (section 11.1) |
 | `GET /api/v1/export.jsonl?…` | Export (section 15.1) |
-| `POST /api/v1/reconcile` | Fetch the default-branch tip and run `advance_default` if it has moved (section 10.4). Called by the books-repository Action (service token `gh-notify`) or by the Reconcile now button |
+| `POST /api/v1/reconcile` | Fetch the default-branch tip and run `advance_default` if it has moved (section 10.4). Called by the books-repository Action (service token `gh-notify`) or by the Reconcile now button. The Action may include optional PR metadata (`pr`, `pr_url`, `merge_sha`, `merged_by`) for display only; it never changes annotation status (section 10.3, D21) |
 | `GET /verdicts` | Queue of AI verdicts awaiting a human decision (section 11.6) |
 | `POST /mcp` (and `GET /mcp`) | MCP server, Streamable HTTP (section 11.8) |
 | `GET /healthz`, `GET /readyz`, `GET /metrics` | Operations (section 13.7). Reachable from inside the cluster only; not published through the Tunnel |
@@ -246,6 +247,7 @@ These tables live in a Postgres schema named **`annotation`**. The translation m
 | `repo_state` | `processed_sha`: last default-branch commit the service re-anchored to; `last_seen_tip` and `last_reconciled_at`, updated only by `advance_default` (section 10.4) | Updated under lock |
 | `jobs` | Work queue (section 3.2) | Updated |
 | `batches` | AI batches: id, annotations, state, principal, PR (section 11) | Updated |
+| `merged_pull_requests` | Display metadata from a reconcile notification: PR number (`pr`), `pr_url`, `merge_sha`, `merged_by` (section 10.3). Not an annotation event. Never changes `status` | Upserted when a reconcile call carries it |
 
 There is no `users`, `sessions`, `api_tokens` or `webhook_deliveries` table: authentication is Cloudflare Access, the mapping from an Access identity to an actor is configuration (section 14.3), and there is no webhook.
 
@@ -310,10 +312,10 @@ Rules:
 | Type | Written by | Specific fields |
 |---|---|---|
 | `created` | Human or AI | `base_sha`, `scope`, `target` or `targets`, `category`, `action`, `severity`, `body`, and optionally `acceptance_criteria`, `suggested_text`, `style_rule`, `tags`, `supersedes` |
-| `commented` | Human or AI | `body`, and optionally `reply_to` (event_id), `verdict`, `batch_id`, `commit_sha` (informational: a branch commit may disappear on squash merge), `proposed_resolved_in_sha` (a default-branch SHA the human may accept, section 11.6) |
+| `commented` | Human or AI | `body`, and optionally `reply_to` (event_id), `verdict`, `batch_id`, `commit_sha` (informational: a branch commit may disappear on squash merge), `proposed_resolved_in_sha` (a default-branch SHA the human may accept, section 11.6), `pr` (PR number) and `pr_url` (link to the related pull request). A link does not resolve the annotation (section 11.6) |
 | `reanchored` | **Service**, or human (`method: manual`) | `base_sha`, `anchor_state` (`exact`, `drifted`, `orphaned`), `method`, `score`, `target` (except `orphaned`), `previous_base_sha`, `needs_triage`, `surrounding`, `triage_skip`, `target_index` (cross_chapter) |
 | `status_changed` | Service (batch start), AI or human | `from`, `to` (`open`, `in_progress`), `reason`, `batch_id` |
-| `resolved` | **Human** | `resolution_type`, `resolved_in_sha` (a default-branch SHA), `pr` (optional pointer), `duplicate_of`, `note` |
+| `resolved` | **Human** | `resolution_type`, `resolved_in_sha` (a default-branch SHA), `pr` (optional PR number), `pr_url` (optional link), `duplicate_of`, `note` |
 | `reopened` | **Human** | `reason` |
 | `triaged` | **Human** | `decision` (`keep`, `modify`, `resolve`); for `keep` and `modify`, `base_sha` and (for `keep`, always) `target`; for `modify`, any of `body`, `category`, `action`, `severity`, `acceptance_criteria`, `suggested_text`, `style_rule`, `tags`; for `resolve`, the same fields as `resolved` |
 | `recategorized` | **Human** | `from` (current category), `to` (a live category of the book's list), optional `note`. Used outside triage. During triage, a category change still goes on `triaged` with `decision: modify` (section 9.7) |
@@ -683,7 +685,7 @@ We want a resolution to record the commit that fixes the text. A commit's SHA is
 
 ### 8.2 Chosen approach: resolve on the default branch, with a real SHA
 
-There is no placeholder and no post-merge rewrite of events. A human resolves **after** the rewrite is on the default branch, and `resolved_in_sha` is always a real default-branch commit.
+There is no placeholder and no post-merge rewrite of events. **Merging the pull request never resolves an annotation** (decision D21). A human resolves in book-studio **after** the rewrite is on the default branch, and `resolved_in_sha` is always a real default-branch commit. The triage queue and the verdicts-to-validate view are where that validation happens (section 11.6).
 
 1. The fix is made on a branch and merged (or committed) to the default branch. For an AI batch, the batch commit — and, when the pull request is squash-merged, the **squash commit message** — carries the trailers `Annotation-Batch` and `Annotation-Ids` (section 11.4). Those trailers must be copied into the squash message, or they are lost.
 2. The next reconcile (the Action after the merge, or Reconcile now; section 10.3) runs `advance_default`: open annotations are re-anchored at the new tip and the triage queue is filled (section 9).
@@ -693,7 +695,7 @@ There is no placeholder and no post-merge rewrite of events. A human resolves **
    - otherwise the human picks the rewrite commit (the processed tip, or any ancestor the service has in the mirror).
 4. The service checks in the mirror that the SHA is on the default branch's history, then appends the event. There is no `pending` value and no `resolution_recorded` event.
 
-A `pr` field remains optional, as a pointer to the pull request that carried the fix, and is never a substitute for the SHA.
+A `pr` field (the pull-request number) and an optional `pr_url` remain pointers to the pull request that carried the fix. They are never a substitute for the SHA, and they do not close the annotation. The discussion of the remark stays in the annotation's thread in book-studio; the link is how that thread points at the related pull request. Pull-request review comments are not copied into the thread.
 
 ### 8.3 When there is no batch trailer
 
@@ -900,7 +902,7 @@ Details:
 ### 10.2 Branch model
 
 - Annotations anchor to the **default branch** and to nothing else. Their `base_sha` values are default-branch commits.
-- **Nothing in this service blocks a merge.** Pull request heads are not evaluated, decisions are not staged, and no check run is posted. Review of a pull request stays on GitHub; annotation work happens after the text has landed.
+- **Nothing in this service blocks a merge.** Pull request heads are not evaluated, decisions are not staged, and no check run is posted. **Merging the pull request does not resolve annotations** (D21). Annotation discussion lives in the annotation's thread in book-studio, which may link the related pull request. Annotation work after the text has landed is validated by the owner there.
 - Creating annotations on text that exists only on a pull request is **not supported** (decision; section 17). Section 10.7 remains a possible later shape if that ever changes, not a plan.
 
 ### 10.3 Detecting new commits: a GitHub Action notifier
@@ -916,7 +918,33 @@ on push to the default branch of ai-generated-books (GitHub Action):
     enqueue advance_default                                 # section 10.4
 ```
 
-The token maps to a principal with the single permission `reconcile` (section 14.5). The request body is not trusted and is not required: `advance_default` always reads the tip itself. A duplicate or late call is a no-op when the tip has already been processed (section 4.7).
+The token maps to a principal with the single permission `reconcile` (section 14.5). The service never uses the request body to choose which commit to process: `advance_default` always reads the tip itself with the read-only deploy key. A duplicate or late call is a no-op when the tip has already been processed (section 4.7).
+
+**Optional PR metadata (decision D21).** The Action **may** include pull-request metadata in the JSON body, taken from the Action's `GITHUB_TOKEN` context (for example the pull requests associated with the pushed commit). The metadata is only:
+
+| Field | Meaning |
+|---|---|
+| `pr` | Pull-request number |
+| `pr_url` | URL of that pull request |
+| `merge_sha` | Default-branch commit that is the merge (or squash) of the pull request |
+| `merged_by` | GitHub login of the person who merged it |
+
+It does not include the pull-request body, the diff, or review comments. The service stores it in `merged_pull_requests` and uses it only so the triage queue and the verdicts-to-validate view can show **“PR #N merged”** next to annotations and verdicts that already link that pull request (`pr` or `pr_url` on a `commented`, `resolved` or `triaged` event). It does **not** change annotation status, does not write a `resolved` event, and does not make the service read pull-request text. If `merge_sha` is not on the default-branch history the service has fetched, the metadata is ignored. Reconcile now, pressed in the UI, sends no PR metadata; a missed label is not recovered by a second automatic path.
+
+```json
+{
+  "pull_requests": [
+    {
+      "pr": 12,
+      "pr_url": "https://github.com/jrcligny/ai-generated-books/pull/12",
+      "merge_sha": "10da471994216f0ffa89b73467d5657e45107d7f",
+      "merged_by": "jrcligny"
+    }
+  ]
+}
+```
+
+An empty body, or `{}`, is still valid.
 
 **The workflow file is copied into `ai-generated-books` by the owner**, by hand. The token that pushes documentation or book changes has no `workflow` scope, so this repository does not install the file (section 17, former question 19). The workflow lives under `.github/workflows/` in the books repository once copied; a copy of the text is kept here as documentation, not as something CI applies. Secrets there: the Access service token id and secret for `gh-notify`. This specification does not add or edit files in `ai-generated-books`.
 
@@ -931,18 +959,32 @@ on:
 jobs:
   notify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Reconcile
         env:
           ANNOT_RECONCILE_URL: ${{ secrets.ANNOT_RECONCILE_URL }}   # https://annot.example.org/api/v1/reconcile
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # Optional display metadata only. gh api lists pull requests associated
+          # with the pushed commit; the PR body and review comments are not requested
+          # and are not forwarded.
+          BODY='{}'
+          PR_JSON=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" \
+            --jq '[.[] | select(.merged_at != null) | {pr: .number, pr_url: .html_url, merge_sha: .merge_commit_sha, merged_by: .merged_by.login}]' \
+            || echo '[]')
+          if [ "$PR_JSON" != "[]" ]; then
+            BODY=$(jq -n --argjson prs "$PR_JSON" '{pull_requests: $prs}' || echo '{}')
+          fi
           curl -fsS -X POST "$ANNOT_RECONCILE_URL" \
             -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
             -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
             -H "Content-Type: application/json" \
-            -d '{}'
+            -d "$BODY"
 ```
 
 No retry is required of this job. If it fails, GitHub may email the owner; recovery is the Reconcile now button, not a second automatic path.
@@ -1113,7 +1155,11 @@ The human reviews the batch diff and both opinions (writer and judge), then for 
 - sets it back to `open` with a comment, for a later batch (and, if the anchor drifted under section 9.8, confirms the new selector with `reanchored`, `method: manual`);
 - or reverts the batch (a revert commit on the default branch, or closing the pull request before it merges) and sets everything back to `open`.
 
-**Verdicts to validate.** After the rewrite is on the default branch, the writer (or the judge) may call `record_verdict` again with an optional `proposed_resolved_in_sha`: a default-branch commit the service checks is on the default branch's history (the same check as section 8.2). That field is a proposal only. It does not change `status`, it does not write a `resolved` event, and it is never trusted as a close. The app shows these proposals in a **"verdicts to validate"** view (`/verdicts`), and also next to the relevant items in the triage queue. A human accepts (which writes `resolved` with that SHA as the default, and any resolution type the human chooses), edits the SHA, or dismisses the proposal and leaves the annotation open. Only that human event closes the remark.
+**Verdicts to validate.** After the rewrite is on the default branch, the writer (or the judge) may call `record_verdict` again with an optional `proposed_resolved_in_sha`: a default-branch commit the service checks is on the default branch's history (the same check as section 8.2). That field is a proposal only. It does not change `status`, it does not write a `resolved` event, and it is never trusted as a close. The app shows these proposals in a **"verdicts to validate"** view (`/verdicts`), and also next to the relevant items in the triage queue. Those two views are the primary place where the owner validates a resolution. A human accepts (which writes `resolved` with that SHA as the default, and any resolution type the human chooses), edits the SHA, or dismisses the proposal and leaves the annotation open. Only that human event closes the remark.
+
+**Where the discussion lives (decision D21).** The discussion of an annotation lives in book-studio, in that annotation's thread. A verdict or a human comment may carry an optional link to the related pull request: `pr_url`, and/or the PR number stored as `pr` (the same field already used on `resolved`). `record_verdict` accepts both. A human comment (`commented`, including the MCP tool `add_comment`) may carry the same optional link. The link is displayed in the thread and in the two queues. It does not resolve the annotation.
+
+There is **no sync** of pull-request review comments into the thread, and the annotation module never writes to GitHub. If the reconcile notification included metadata for that pull request, the queues may show “PR #N merged” next to the linked annotation or verdict (section 10.3). That label is informational.
 
 Open annotations that were not in the batch and that need triage under section 9.7 — typically other **passage** annotations whose quote or enclosing block was touched — appear in the triage queue. They are a separate question, not closed by accepting the batch. A section, chapter or book annotation whose body was edited, but whose heading, file or title did not change, does not enter the queue.
 
@@ -1403,6 +1449,8 @@ The tool schemas below are normative. `$defs` are shared. Text fields are book o
       "batch_id": { "$ref": "#/$defs/Id" },
       "commit_sha": { "$ref": "#/$defs/Sha", "description": "Informational: a branch commit that may disappear on squash merge" },
       "proposed_resolved_in_sha": { "$ref": "#/$defs/Sha", "description": "Optional default-branch SHA proposed for a later human resolution; does not change status" },
+      "pr": { "type": "integer", "minimum": 1, "description": "Optional pull-request number. A link for the thread; does not resolve the annotation" },
+      "pr_url": { "type": "string", "format": "uri", "description": "Optional URL of the related pull request. Informational. Not fetched by the service" },
       "edit_ids": { "type": "array", "items": { "type": "string" } },
       "request_id": { "type": "string", "minLength": 1, "maxLength": 64 },
       "expected_seq": { "type": "integer" }
@@ -1412,7 +1460,7 @@ The tool schemas below are normative. `$defs` are shared. Text fields are book o
 }
 ```
 
-`add_comment`: a thread message with no verdict.
+`add_comment`: a thread message with no verdict. A human comment may also link the related pull request with the same optional `pr` and `pr_url`.
 
 ```json
 {
@@ -1423,6 +1471,8 @@ The tool schemas below are normative. `$defs` are shared. Text fields are book o
       "annotation_id": { "$ref": "#/$defs/Id" },
       "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
       "reply_to": { "$ref": "#/$defs/Id" },
+      "pr": { "type": "integer", "minimum": 1, "description": "Optional pull-request number" },
+      "pr_url": { "type": "string", "format": "uri", "description": "Optional URL of the related pull request" },
       "request_id": { "type": "string", "minLength": 1, "maxLength": 64 },
       "expected_seq": { "type": "integer" }
     }
@@ -2070,7 +2120,7 @@ The reader specification is [`../reader/SPEC.md`](../reader/SPEC.md) (§12, §13
 7. **The package is not published yet.** `package.json` is private, named `@ai-generated-books/reader`, and lists the site's dependencies. Publishing (reader SPEC §14) needs a library-only export, a GitHub Packages release workflow, `loadBookCategories` on the package's public entry, and a documented semver policy. The re-anchoring library, ULID generation and JSON Schema validation are not gaps in the reader: they belong in this repository.
 8. **Rejected per-book categories.** `workshop`, `listing` and `math` on `feat/reader` are not part of any book's list (section 6.1). Remove them when the reader code moves to `packages/reader`. Do not edit `ai-generated-books` for that in this documentation pass.
 
-## 17. Decisions recorded on 2026-12-07
+## 17. Decisions recorded
 
 The items that were open in the previous revision are recorded here and applied in the body of this specification. Nothing in this section remains to be answered for the annotation module.
 
@@ -2094,6 +2144,11 @@ The items that were open in the previous revision are recorded here and applied 
 18. **Categories `workshop`, `listing` and `math` are rejected.** They must be removed from the reader tree when the code moves to `packages/reader`. This pass does not modify `ai-generated-books` (section 6.1).
 19. **Workflow file.** The reconcile workflow is copied into `ai-generated-books` by the owner, by hand: the token used to push book work has no `workflow` scope (section 10.3). Workflows that will live in `book-studio` (image build, reader package release) are committed here.
 20. **The reader code moves to `packages/reader` in this repository** (decision D19, section 3.5). Books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`.
+
+Recorded on 2026-12-08:
+
+21. **A merge never resolves annotations** (decision D21). Merging a pull request on the books repository never resolves annotations automatically. The owner always validates resolution in book-studio; the triage queue and the verdicts-to-validate view stay the primary validation surface; the AI never marks an annotation resolved. Annotation discussion lives in the annotation's thread, which may link the related pull request with optional `pr_url` and/or PR number (`pr`) on a verdict (`record_verdict`) and on a human comment. Pull-request review comments are not synced, and the service never writes to GitHub. The existing merge Action that calls `POST /api/v1/reconcile` (through Access, no polling, manual Reconcile now) may include PR metadata — PR number, merge SHA, `merged_by` — taken from the Action's `GITHUB_TOKEN` context, only so the queue can show “PR #N merged” next to the linked annotations and verdicts. That metadata does not change annotation status. The service still never reads pull-request text (sections 8.2, 10.3, 11.6).
+
 
 Resolved earlier, and still in force: GitHub OAuth, the collaborator check and a GitHub App for the annotation module (replaced by Cloudflare Access, a configuration allowlist and a read-only deploy key); Traefik, cert-manager for ingress, Let's Encrypt and ports 80 and 443 (replaced by a Cloudflare Tunnel with a deny-all firewall); webhooks as the trigger (now a GitHub Action through Access, not a poller and not a webhook); JSONL as the AI's input (replaced by MCP); where the stack runs (OVH VPS with single-node k3s, CloudNativePG on the VPS); one repository for the app, chart and Flux manifests; SOPS and age for secrets; the DNS zone of an existing OVH domain moves to Cloudflare (section 13.3); both VPS sizes stay in the spec, with 8 GB and full CloudNativePG backups recommended and 4 GB plus a nightly `pg_dump` as the fallback (section 13.5); an AI never resolves, triages or reopens — it only proposes a verdict, optionally with a SHA, and a human validates it (section 11.6); this repository is `jrcligny/book-studio` (packages, an annotation module, export add-ons, and a later translation module) and owns the specifications, the event schema and, by decision, the reader code in `packages/reader`; question 21 (manual translation) is a sibling module in this repository, `modules/translation`, specified in [`docs/translation/DESIGN.md`](../translation/DESIGN.md), built after the reader, the annotation MVP and the export add-ons; annotations on translated files use a file path and do not couple the two modules (section 3.6).
 
@@ -2120,7 +2175,7 @@ Quotes (`exact`, `prefix`, `suffix`) are French because they are copied from the
 | 13 | `reanchored` C, `exact`, `surrounding: changed`, `needs_triage: false` | The section body changed, but the heading path and the file did not; a section-scoped remark is not triaged on ordinary body edits |
 | 14 | `reanchored` D, `exact`, `surrounding: changed`, `needs_triage: true` | The quote is intact, but the enclosing block was rewritten; a passage-scoped remark is triaged |
 | 15 | `triaged` D, `decision: keep` | After the merge has landed and D was put in the triage queue: the human keeps the remark on the new block, with `base_sha` = the default-branch (merge) commit |
-| 16 | `commented` by the AI writer on A, `addressed`, with `proposed_resolved_in_sha` | After the merge has landed, a new verdict proposes the merge commit as the resolution SHA. Status is unchanged. The proposal appears in the "verdicts to validate" view (section 11.6) |
+| 16 | `commented` by the AI writer on A, `addressed`, with `proposed_resolved_in_sha`, `pr: 12` and `pr_url` | After the merge has landed, a new verdict proposes the merge commit as the resolution SHA and links pull request 12. Status is unchanged. The proposal appears in the "verdicts to validate" view, which may show “PR #12 merged” if the reconcile notification carried that metadata (sections 10.3 and 11.6). The merge itself does not resolve the annotation (D21) |
 | 17 | `resolved` A by the **human**, `fixed`, `pr: 12` | The human accepts the proposal in the UI. `resolved_in_sha` is the merge commit (the proposed SHA, which also matches `Annotation-Ids`); `pr` is an optional pointer. There is no `pending` placeholder and no `resolution_recorded` event |
 | 18 | `reanchored` B, `manual`, `exact` | Human confirmation of the new selector after the merge, not a `triaged` event, because triage was not requested |
 | 19 | `recategorized` D, `style` → `consistency` | A category change outside triage, after D has been kept |
