@@ -1,0 +1,62 @@
+---
+import Base from '../layouts/Base.astro';
+import { DOC_PAGES, loadSpecs } from '../lib/content';
+
+const base = import.meta.env.BASE_URL;
+const specs = loadSpecs(base);
+const requirements = specs.reduce((sum, spec) => sum + spec.requirementCount, 0);
+const scenarios = specs.reduce((sum, spec) => sum + spec.scenarioCount, 0);
+---
+<Base title="Specifications" current="home">
+  <p class="status">Generated from openspec/specs</p>
+  <h1>Specifications</h1>
+  <p class="lede">
+    Behavioral contracts for the book studio. This site is built from the OpenSpec files in the repository,
+    so the published pages and the specs cannot drift apart.
+  </p>
+  <p>
+    {specs.length} domains, {requirements} requirements, {scenarios} scenarios.
+    Architecture and decisions stay in the design documents linked below.
+  </p>
+  <label class="muted" for="filter">Filter domains</label>
+  <input id="filter" class="filter" type="search" placeholder="Filter by name or status" autocomplete="off" />
+  <div class="grid" id="domains">
+    {specs.map((spec) => (
+      <a class="card" href={`${base}specs/${spec.id}/`} data-text={spec.title.toLowerCase()}>
+        <h2>{spec.title}</h2>
+        <p>{spec.summary.slice(0, 180)}{spec.summary.length > 180 ? '…' : ''}</p>
+        <div class="counts">
+          <span class="count">{spec.requirementCount} requirements</span>
+          <span class="count">{spec.scenarioCount} scenarios</span>
+        </div>
+      </a>
+    ))}
+  </div>
+  <h2>Design documents</h2>
+  <p>These pages are the same Markdown, schema, and sample export that live in <code>docs/</code>.</p>
+  <div class="grid">
+    {DOC_PAGES.map((doc) => (
+      <a class="card" href={`${base}docs/${doc.id}/`}>
+        <h2>{doc.title}</h2>
+        <p>{doc.description}</p>
+      </a>
+    ))}
+  </div>
+  <p class="footer">
+    Published at <a href="https://jrcligny.github.io/book-studio/">jrcligny.github.io/book-studio</a>.
+    Accent colours are ink, slate, and blue.
+  </p>
+</Base>
+<script is:inline>
+  var input = document.getElementById('filter');
+  var cards = document.querySelectorAll('#domains .card');
+  if (input) {
+    input.addEventListener('input', function () {
+      var query = input.value.trim().toLowerCase();
+      cards.forEach(function (card) {
+        var text = card.getAttribute('data-text') || '';
+        card.hidden = query.length > 0 && !text.includes(query);
+      });
+    });
+  }
+</script>
