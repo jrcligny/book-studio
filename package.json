@@ -1,0 +1,19 @@
+{
+  "name": "book-studio",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*",
+    "modules/*"
+  ],
+  "scripts": {
+    "test": "npm run test -w @book-studio/anchoring && npm run test -w @book-studio/platform && npm run test -w @book-studio/annotation",
+    "test:reader": "npm run test -w @jrcligny/reader",
+    "dev": "npm run dev -w @book-studio/annotation",
+    "build": "npm run build -w @book-studio/annotation",
+    "start": "npm run start -w @book-studio/annotation"
+  }
+}

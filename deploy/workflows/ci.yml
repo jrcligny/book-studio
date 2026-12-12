@@ -1,0 +1,34 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: annot
+          POSTGRES_PASSWORD: annot
+          POSTGRES_DB: annot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U annot -d annot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://annot:annot@127.0.0.1:5432/annot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: reader tests against the books repository
+        run: |
+          git clone --depth 1 --branch feat/reader https://github.com/jrcligny/ai-generated-books.git /tmp/ai-generated-books
+          READER_ROOT=/tmp/ai-generated-books npm run test:reader
+      - run: npm test

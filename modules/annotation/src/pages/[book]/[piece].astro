@@ -1,0 +1,101 @@
+---
+import Shell from '../../layouts/Shell.astro';
+import { chapterView } from '../../lib/view.ts';
+const data = await chapterView(Astro.params.book || '', Astro.params.piece || '');
+if (!data) return new Response('Chapter not found', { status: 404 });
+const payload = JSON.stringify({
+  source: data.rendered.source,
+  sourceMap: data.rendered.sourceMap,
+  sourcePath: data.sourcePath,
+  sha: data.sha,
+  items: data.items.map((item) => ({ id: item.id, color: item.color, start: item.start, end: item.end, triage: item.triage })),
+}).replace(/</g, '\\u003c');
+const actions = ['rewrite', 'replace', 'expand', 'condense', 'remove', 'add_example', 'move', 'verify', 'decide'];
+---
+<Shell title={`${data.chapter.title} — Book Studio`} shell={data} crumbs={[{ href: '/', label: 'Books' }, { href: `/${data.book.id}`, label: data.book.title }, { label: data.chapter.title }]}>
+  <div class="grid min-h-[calc(100vh-3.5rem)] lg:grid-cols-[16rem_minmax(0,1fr)_22rem]">
+    <aside class="hidden border-r p-4 lg:block">
+      <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Chapters</p>
+      <ol class="mt-2 space-y-1 text-sm">
+        {data.chapters.filter((c) => c.status !== 'planned').map((chapter) => (
+          <li><a class:list={['block rounded-md px-2 py-1 hover:bg-muted', chapter.id === data.chapter.id && 'bg-muted font-medium']} lang="fr" href={`/${data.book.id}/${chapter.id}`}>{chapter.title}</a></li>
+        ))}
+      </ol>
+    </aside>
+    <article class="px-4 py-6 md:px-8">
+      <div class="mx-auto max-w-3xl">
+        <article id="text" lang={data.book.lang} class="reader-prose prose prose-neutral max-w-none dark:prose-invert" set:html={data.rendered.html} />
+      </div>
+    </article>
+    <aside class="border-t p-4 lg:border-l lg:border-t-0">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 class="font-medium">Annotations</h2>
+        <span class="text-xs text-muted-foreground">{data.items.length}</span>
+      </div>
+      <ol class="space-y-2">
+        {data.items.map((item, index) => (
+          <li>
+            <a class="block rounded-lg border p-3 hover:bg-muted" href={`/annotations/${item.id}`}>
+              <div class="flex flex-wrap items-center gap-1 text-xs">
+                <span class="font-medium">{index + 1}</span>
+                <span class="badge"><span class="size-2 rounded-full" style={`background:${item.color}`}></span>{item.label}</span>
+                <span class="badge">{item.severity}</span>
+                <span class:list={['badge', item.status === 'in_progress' ? 'badge-progress' : item.status === 'resolved' ? 'badge-resolved' : 'badge-open']}>{item.status.replace('_', ' ')}</span>
+                {item.triage === 'needed' && <span class="badge badge-drift">{item.anchorState}</span>}
+              </div>
+              <p class="mt-2 line-clamp-3 text-sm">{item.body}</p>
+            </a>
+          </li>
+        ))}
+        {data.items.length === 0 && <li class="text-sm text-muted-foreground">Select a passage to capture an annotation.</li>}
+      </ol>
+    </aside>
+  </div>
+  <form id="capture" class="capture" hidden data-scope="passage">
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <h2 class="font-medium">New annotation</h2>
+      <span class="truncate font-mono text-xs text-muted-foreground">{data.sourcePath}</span>
+      <button id="capture-close" type="button" class="rounded-md px-2 py-1 text-sm hover:bg-muted" aria-label="Close">×</button>
+    </div>
+    <blockquote data-preview class="rounded-md bg-muted px-3 py-2 text-sm"></blockquote>
+    <p data-counts class="mt-1 font-mono text-xs text-muted-foreground"></p>
+    <p class="mt-3 text-xs font-medium text-muted-foreground">Scope</p>
+    <div class="seg mt-1">
+      <button type="button" data-scope="passage" aria-pressed="true" class="flex-1 rounded-md px-2 py-1 text-sm">Passage</button>
+      <button type="button" data-scope="section" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-sm">Section</button>
+      <button type="button" data-scope="chapter" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-sm">Chapter</button>
+      <button type="button" data-scope="book" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-sm">Book</button>
+    </div>
+    <label class="mt-3 block text-xs font-medium text-muted-foreground">Category
+      <select name="category" class="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm">
+        {data.categories.filter((c) => !c.deprecated).map((cat) => <option value={cat.id}>{cat.label}</option>)}
+      </select>
+    </label>
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      <label class="text-xs font-medium text-muted-foreground">Action
+        <select name="action" class="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm">
+          {actions.map((action) => <option value={action}>{action}</option>)}
+        </select>
+      </label>
+      <div>
+        <p class="text-xs font-medium text-muted-foreground">Severity</p>
+        <div class="seg mt-1">
+          {['blocker', 'major', 'minor', 'nit'].map((s) => <button type="button" data-severity={s} aria-pressed={s === 'major' ? 'true' : 'false'} class="flex-1 rounded-md px-1 py-1 text-xs capitalize">{s}</button>)}
+        </div>
+      </div>
+    </div>
+    <label class="mt-3 block text-xs font-medium text-muted-foreground">Comment
+      <textarea name="body" required rows="4" class="mt-1 w-full rounded-md border bg-background p-2 text-sm"></textarea>
+    </label>
+    <label class="mt-2 block text-xs font-medium text-muted-foreground">Acceptance criterion
+      <textarea name="criteria" rows="2" class="mt-1 w-full rounded-md border bg-background p-2 text-sm"></textarea>
+    </label>
+    <p data-error class="mt-2 text-sm text-destructive"></p>
+    <div class="mt-3 flex justify-end gap-2">
+      <button type="button" id="capture-close-2" class="rounded-md border px-3 py-1.5 text-sm" onclick="document.getElementById('capture').hidden=true">Cancel</button>
+      <button type="button" id="capture-save" class="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground">Save annotation</button>
+    </div>
+    <p class="mt-2 text-xs text-muted-foreground">Captured on {data.sha.slice(0, 7)}</p>
+  </form>
+  <script type="application/json" id="page-data" set:html={payload}></script>
+</Shell>

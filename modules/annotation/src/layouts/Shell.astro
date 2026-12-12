@@ -1,0 +1,57 @@
+---
+import '../styles/global.css';
+import { ThemeToggle } from '../components/ThemeToggle';
+interface Crumb { href?: string; label: string }
+interface Props {
+  title: string;
+  shell: { counts: { triage: number; verdicts: number }; shortSha: string; repo: { default_branch: string; processed_sha: string | null; tip: string | null; behind: boolean } };
+  crumbs?: Crumb[];
+}
+const { title, shell, crumbs = [] } = Astro.props;
+const { counts, shortSha, repo } = shell;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.svg" />
+    <title>{title}</title>
+    <script is:inline>
+      (() => {
+        let t = null;
+        try { t = localStorage.getItem('reader-theme'); } catch {}
+        const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-background text-foreground antialiased">
+    <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/90 px-3 backdrop-blur md:px-4">
+      <a href="/" class="flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight"><img src="/favicon.svg" alt="" class="size-6" /> Book Studio</a>
+      <nav class="flex items-center gap-1 overflow-x-auto text-sm">
+        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/">Reading</a>
+        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/triage">Triage <span class="badge">{counts.triage}</span></a>
+        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/verdicts">Verdicts <span class="badge">{counts.verdicts}</span></a>
+      </nav>
+      <form class="mx-auto hidden w-full max-w-md md:block" action="/search" method="get">
+        <input name="q" placeholder="Search the book…" class="h-8 w-full rounded-md border bg-background px-3 text-sm" />
+      </form>
+      <span class="hidden items-center gap-1 rounded-full border px-2 py-1 font-mono text-xs text-muted-foreground sm:flex">{repo.default_branch} {shortSha}{repo.behind ? ' · behind' : ''}</span>
+      <ThemeToggle client:load />
+    </header>
+    {crumbs.length > 0 && (
+      <div class="border-b px-4 py-2 text-sm text-muted-foreground">
+        {crumbs.map((c, i) => (
+          <span>{i > 0 && ' / '}{c.href ? <a class="underline-offset-2 hover:underline" href={c.href}>{c.label}</a> : <span class="text-foreground">{c.label}</span>}</span>
+        ))}
+      </div>
+    )}
+    <slot />
+    <script>
+      import '../scripts/studio.ts';
+    </script>
+  </body>
+</html>

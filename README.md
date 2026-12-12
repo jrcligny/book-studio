@@ -2,7 +2,21 @@
 
 Specifications and, in time, the implementation of a studio around AI-generated books: a shared Markdown **reader**, an **annotation** module with an MCP server so that Grok can assist human review, **export add-ons** (book PDF, cheat sheets), and a later **translation** module for a manual English edition of each book.
 
-**Status: specification stage.** Nothing in this repository is implemented yet, except the documents. The reader **code** currently still lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). **It will move here, to `packages/reader`** (decision; reader SPEC, annotation SPEC §3.5). The books themselves stay in `ai-generated-books`.
+**Status: annotation MVP.** The reader code is in `packages/reader` (ported from [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) `tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). The annotation service, its API, MCP tools and reading UI are in `modules/annotation`. Translation and the export add-ons are still specifications only. The books themselves stay in `ai-generated-books`.
+
+## Run locally
+
+Postgres 16 and Node 22. From the repository root:
+
+```bash
+docker compose up --build
+```
+
+The compose file starts Postgres and the service on port 3000, with `AUTH_MODE=dev` and the fixture book mounted at `/books`. Without Docker, point `DATABASE_URL` and `BOOKS_PATH` at a local Postgres and a git clone (or `fixtures/books` after `git init`), then `npm ci && npm run dev`.
+
+`AUTH_MODE=dev` is refused when `NODE_ENV=production`. A production image requires `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD_UI` and `ACCESS_AUD_MCP`.
+
+Workflow files are in `deploy/workflows/` and are copied into `.github/workflows` by hand (the token used for this repository has no workflow scope). See `deploy/workflows/README.md`.
 
 Language: the specifications, the schema and all technical documentation are in English. The books stay in French.
 
@@ -28,7 +42,7 @@ Work proceeds in this order. Translation is specified, but it is not the next th
 ```text
 book-studio/
   packages/
-    reader/            # renderer, source maps, site shell (move from ai-generated-books/tools/reader: decided)
+    reader/            # renderer, source maps, site shell (@jrcligny/reader)
     anchoring/         # content-based anchors: exact + prefix + suffix, fuzzy hunk apply, triage primitives
     platform/          # shared but thin: Access JWT, git mirror, ULID, event-envelope helpers
   modules/
@@ -46,7 +60,7 @@ book-studio/
     translation/
     exports/
   .devcontainer/
-  .github/workflows/
+  deploy/workflows/  # CI and the books-repo reconcile Action; copy into .github/workflows by hand
 ```
 
 The books, their category files, hand-written cheat-sheet sources, `book.yml` / `books.yml`, and the GitHub Pages site remain in `jrcligny/ai-generated-books`.

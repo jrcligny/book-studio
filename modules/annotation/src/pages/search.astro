@@ -1,0 +1,19 @@
+---
+import Shell from '../layouts/Shell.astro';
+import { searchView } from '../lib/view.ts';
+const data = await searchView(Astro.url.searchParams.get('q') || '');
+---
+<Shell title="Search — Book Studio" shell={data}>
+  <main class="mx-auto max-w-3xl px-4 py-6">
+    <h1 class="text-2xl font-semibold">Search</h1>
+    <form class="mt-3" action="/search" method="get">
+      <input name="q" value={data.query} class="h-9 w-full rounded-md border bg-background px-3 text-sm" />
+    </form>
+    <ul class="mt-4 space-y-2">
+      {data.items.map((item) => (
+        <li><a class="block rounded-lg border p-3 hover:bg-muted" href={`/annotations/${item.annotation_id}`}><span class="badge">{item.category}</span> <span class="text-sm">{item.body}</span></a></li>
+      ))}
+      {data.query && data.items.length === 0 && <li class="text-sm text-muted-foreground">No annotation matches.</li>}
+    </ul>
+  </main>
+</Shell>
