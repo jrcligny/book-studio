@@ -1,5 +1,7 @@
 # Manual translation of the books: design proposal
 
+Behavioral requirements for the decisions already recorded are in [openspec/specs/translation](../../openspec/specs/translation/spec.md). This document remains the design, including the checks, the data model, and the one open rendering question in §17.
+
 Status: **proposal**, for discussion. The decisions listed in section 0.1 are recorded; one rendering sub-question remains in section 17; everything else in that list is now decided. Nothing is built. Implementation of this design is a **later phase**: the repository-wide order is reader, annotation MVP, export add-ons, then translation (see the [README](../../README.md)). It extends the two existing specifications of `jrcligny/book-studio`:
 
 - the annotation service: [`docs/annotations/SPEC.md`](../annotations/SPEC.md), referred to below as **the annotation SPEC** (events in Postgres, content-based anchoring, triage, polling of the default branch, MCP, k3s on an OVH VPS behind Cloudflare);

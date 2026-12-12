@@ -1,0 +1,38 @@
+schema: spec-driven
+
+context: |
+  jrcligny/book-studio is the MIT monorepo for the studio around the French
+  AI-generated books in jrcligny/ai-generated-books. It holds packages/reader,
+  packages/anchoring, packages/platform, modules/annotation, and the planned
+  modules/translation and addons (PDF, cheat sheets).
+
+  openspec/specs/ is the behavioral source of truth and must stay in sync with
+  the code. Architecture, decisions D1–D21, and design narrative stay in docs/
+  and are cross-linked from each spec. Do not drop a decision by shortening a
+  spec: link the section instead.
+
+  Language: specifications, schema, UI chrome, and technical docs are English.
+  Book content stays in the book language (French today). Annotation comments
+  and translations are editorial and may be French or English as specified.
+
+  UI accent: ink, slate, and blue. Do not introduce green as an accent. The
+  public reader still uses a green hue for key and tip callouts; the annotation
+  app overrides those, and new chrome must not add green.
+
+  GitHub tokens for this repository have no workflow scope. Never add or edit
+  files under .github/workflows/. Workflows belong in deploy/workflows/ with
+  copy instructions for the owner.
+
+rules:
+  proposal:
+    - Name the OpenSpec domains the change touches
+    - State whether the behavior is implemented or still design-only
+  specs:
+    - Use RFC 2119 keywords (SHALL, MUST, SHOULD, MAY)
+    - Every scenario uses GIVEN, WHEN, and THEN
+    - Keep each requirement description under 500 characters
+    - Cross-link docs/ for architecture instead of copying it
+  design:
+    - Point at the existing document under docs/ instead of restating it
+  tasks:
+    - Include a check that npm run validate:specs still passes

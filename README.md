@@ -18,15 +18,45 @@ The compose file starts Postgres and the service on port 3000, with `AUTH_MODE=d
 
 Workflow files are in `deploy/workflows/` and are copied into `.github/workflows` by hand (the token used for this repository has no workflow scope). See `deploy/workflows/README.md`.
 
-Language: the specifications, the schema and all technical documentation are in English. The books stay in French.
+Language: the specifications, the schema and all technical documentation are in English. The books stay in French. Chrome uses ink, slate, and blue, not green.
+
+## Specifications
+
+[`openspec/specs/`](openspec/specs) is the behavioral source of truth, in [OpenSpec](https://github.com/Fission-AI/OpenSpec) form (`## Purpose`, `### Requirement:`, `#### Scenario:` with `GIVEN` / `WHEN` / `THEN`). A change to behavior updates the matching requirement and the code in the same pull request. `docs/` stays the architecture and decision record (D1–D21, schemas, designs) and is cross-linked from each spec so a shorter requirement does not drop a decision.
+
+| Domain | What it contracts | Code |
+|---|---|---|
+| [reader](openspec/specs/reader/spec.md) | Renderer, source map, site shell | `packages/reader` |
+| [annotations](openspec/specs/annotations/spec.md) | Events, projection, categories, identity | `modules/annotation` |
+| [anchoring](openspec/specs/anchoring/spec.md) | Content hunks and triage | `packages/anchoring` |
+| [reconcile](openspec/specs/reconcile/spec.md) | Default-branch advance | `modules/annotation` |
+| [mcp](openspec/specs/mcp/spec.md) | Grok's tool channel | `modules/annotation` |
+| [exports](openspec/specs/exports/spec.md) | PDF and cheat sheets (not built) | `addons/` later |
+| [translation](openspec/specs/translation/spec.md) | Manual English edition (not built) | `modules/translation` later |
+
+Proposed edits live in [`openspec/changes/`](openspec/changes) until they are archived into the specs. `npm run validate:specs` checks the OpenSpec structure, checks every line of `docs/annotations/example.jsonl` against the event schema, and runs `openspec validate --specs --strict`.
 
 ## Documents
 
 - [Reader specification](docs/reader/SPEC.md)
-- [Annotation service specification](docs/annotations/SPEC.md)
+- [Annotation service specification](docs/annotations/SPEC.md) (decisions D1–D21, §18)
 - [Event schema](docs/annotations/annotation-event.schema.json) and [sample export](docs/annotations/example.jsonl)
 - [Translation design](docs/translation/DESIGN.md) (later phase)
 - [Exports design](docs/exports/DESIGN.md) (PDF, cheat sheets and other add-ons)
+
+## GitHub Pages
+
+The specifications are published at **[https://jrcligny.github.io/book-studio/](https://jrcligny.github.io/book-studio/)**.
+
+`site/` is an Astro site that reads `openspec/specs/**/spec.md`, the design docs, the event schema, and `example.jsonl` at build time. Nothing is copied into the site by hand. The build uses base path `/book-studio/` so asset and page links match a GitHub project site. `npm run build` inside `site/` also checks those links.
+
+The Pages workflow is [`deploy/workflows/pages.yml`](deploy/workflows/pages.yml). It is not under `.github/workflows/` because the token for this repository has no workflow scope. Activate it by hand:
+
+1. Copy `deploy/workflows/pages.yml` to `.github/workflows/pages.yml`, and copy `deploy/workflows/ci.yml` to `.github/workflows/ci.yml` if that file is not there yet.
+2. In the repository settings, open **Pages** and set the source to **GitHub Actions**.
+3. Push to `main` (or run the **pages** workflow). The site is served at `https://jrcligny.github.io/book-studio/`.
+
+Build locally with `cd site && npm ci && npm run build`, then `npm run preview`. The preview is also under `/book-studio/`.
 
 ## Priorities
 
@@ -59,6 +89,8 @@ book-studio/
     annotations/
     translation/
     exports/
+  openspec/            # behavioral specs (source of truth) and change proposals
+  site/                # GitHub Pages site generated from openspec/ and docs/
   .devcontainer/
   deploy/workflows/  # CI and the books-repo reconcile Action; copy into .github/workflows by hand
 ```

@@ -1,0 +1,207 @@
+# Annotations
+
+## Purpose
+
+Status: annotation MVP implemented in `modules/annotation`. Postgres is the source of truth. JSONL is an export, not the store.
+
+This spec is the behavioral contract of review remarks: events, projections, categories, identity, and the rule that humans decide. Decisions D1–D21 and the table layouts stay in [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md). The event shape is [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json). A sample export is [example.jsonl](../../../docs/annotations/example.jsonl). Anchors, reconcile, and MCP are separate specs and stay in sync with this one.
+
+## Requirements
+
+### Requirement: Postgres is the source of truth
+Annotation state MUST live in an append-only `events` table in Postgres schema `annotation`. The service SHALL NOT store annotations in the books repository and SHALL NOT write to that repository.
+
+#### Scenario: A remark is recorded
+- **GIVEN** a reviewer captures a remark on a chapter
+- **WHEN** the service accepts it
+- **THEN** it appends a `created` event
+- **AND** no file under the books repository changes
+
+#### Scenario: An error is corrected
+- **GIVEN** an event that was recorded with a wrong comment
+- **WHEN** someone corrects it
+- **THEN** a new event is appended
+- **AND** the original row is not updated or deleted by the application role
+
+### Requirement: Payload matches the event schema
+Every stored payload and every export line MUST validate against `annotation-event.schema.json` before it is accepted. The service SHALL set `schema_version`, `event_id`, `ts`, and `actor`. `seq` and `recorded_at` MUST appear on export lines and MUST NOT be required in the stored payload. The literal `pending` MUST NOT be stored as `resolved_in_sha`.
+
+#### Scenario: Export line validates
+- **GIVEN** a line of `docs/annotations/example.jsonl`
+- **WHEN** it is checked against the event schema
+- **THEN** the line is accepted
+- **AND** it includes `seq` and `recorded_at`
+
+#### Scenario: AI actor without accountability
+- **GIVEN** an event whose actor kind is `ai`
+- **WHEN** `on_behalf_of` is missing
+- **THEN** schema validation rejects the event
+
+### Requirement: Humans resolve, triage, and reopen
+Only a human actor SHALL write `resolved`, `triaged`, `reopened`, or `recategorized`. An AI MAY comment and record a verdict. A verdict MUST NOT by itself change the annotation to resolved.
+
+#### Scenario: AI attempts to resolve
+- **GIVEN** a principal whose actor kind is `ai`
+- **WHEN** it submits a `resolved` event
+- **THEN** the write is rejected
+
+#### Scenario: Human accepts a proposed SHA
+- **GIVEN** an open annotation and a verdict that proposes a default-branch SHA
+- **WHEN** the reviewer resolves it as fixed
+- **THEN** the event records that SHA
+- **AND** the status becomes resolved
+
+### Requirement: Optimistic concurrency
+A state-changing request that sends `expected_seq` MUST fail with a conflict when the annotation's `last_seq` has moved. The failed request MUST NOT append an event.
+
+#### Scenario: Stale triage
+- **GIVEN** a reviewer viewing an annotation at `last_seq` 14
+- **WHEN** another event has moved `last_seq` and the reviewer submits `expected_seq` 14
+- **THEN** the service responds with a conflict
+- **AND** the projection is unchanged by that request
+
+### Requirement: Projection follows the events
+The `annotations` projection SHALL be updated in the same transaction as the event insert. Replaying every event in `seq` order MUST reproduce the projection. A `reopened` event MUST clear the resolution.
+
+#### Scenario: Rebuild matches the live row
+- **GIVEN** a sequence of events for one annotation
+- **WHEN** the projection is rebuilt from those events
+- **THEN** status, category, anchor, and triage match the live row
+
+### Requirement: Closed category list
+A new annotation MUST use a category id on the book's resolved list at the current tree. A deprecated category MUST be rejected for `created` and MAY remain on existing events. Category ids SHALL match `^[a-z][a-z0-9_]*$`. The per-book additions `workshop`, `listing`, and `math` MUST NOT be treated as part of a book's list.
+
+#### Scenario: Unknown category
+- **GIVEN** a book whose resolved list has no `math` category
+- **WHEN** a reviewer creates an annotation with category `math`
+- **THEN** the service rejects the event
+
+#### Scenario: Deprecated category on an old event
+- **GIVEN** an existing event that uses a category later marked deprecated
+- **WHEN** the projection is read
+- **THEN** the event remains valid
+- **AND** a new `created` event with that category is rejected
+
+### Requirement: Protected categories
+`structure`, `fact_check`, and `example` MUST be present on every resolved list and MUST NOT be removed. A book MAY override their labels.
+
+#### Scenario: Book file removes structure
+- **GIVEN** a category file that removes `structure`
+- **WHEN** the list is resolved
+- **THEN** resolution fails
+
+### Requirement: Only chapter files are annotatable
+The service MUST accept annotations on chapter Markdown of a book and MUST reject `PLAN.md`, `STYLE.md`, and `README.md`. A path under `i18n/<lang>/` SHALL be treated as another Markdown file, with `lang` derived from the path, and MUST NOT require the translation module.
+
+#### Scenario: Style guide is not a target
+- **GIVEN** a path that ends in `STYLE.md`
+- **WHEN** a reviewer tries to create an annotation on it
+- **THEN** the service rejects the target
+
+#### Scenario: English chapter is just a file
+- **GIVEN** a file `<book>/i18n/en/03-ch02.md` in the git tree
+- **WHEN** a remark is captured on it
+- **THEN** the annotation source is that path
+- **AND** the annotation module does not import translation tables
+
+### Requirement: Three state dimensions
+Each annotation SHALL have a status (`open`, `in_progress`, or `resolved`), an anchor state (`exact`, `drifted`, or `orphaned`), and a triage flag. An ambiguous match MUST be stored as anchor state `drifted` with method `ambiguous`, not as a separate anchor state.
+
+#### Scenario: Ambiguous re-anchor
+- **GIVEN** a passage whose quote matches two places within the ambiguity delta
+- **WHEN** the service re-anchors it
+- **THEN** `anchor_state` is `drifted`
+- **AND** `method` is `ambiguous`
+
+### Requirement: Recategorise outside triage
+A human SHALL change category outside triage with a `recategorized` event whose `from` matches the current category. The service MUST reject that event when triage is needed or the annotation is resolved. While triage is needed, a category change SHALL go through `triaged` with decision `modify`.
+
+#### Scenario: Category change while triage is waiting
+- **GIVEN** an annotation whose triage is needed
+- **WHEN** a reviewer sends `recategorized`
+- **THEN** the service rejects it
+- **AND** tells the reviewer to modify through triage
+
+### Requirement: Access is the only production identity
+In production every request except cluster-local health checks MUST carry a Cloudflare Access JWT that the service validates. The service MUST NOT trust a plain identity header. The allowlist SHALL map that identity to an actor. The owner is the only allowlisted human, and the identity provider is GitHub. `AUTH_MODE=dev` MUST be refused when `NODE_ENV` is `production`.
+
+#### Scenario: Production without a JWT
+- **GIVEN** `NODE_ENV=production` and no Access JWT
+- **WHEN** a client calls the JSON API
+- **THEN** the service rejects the request
+
+#### Scenario: Dev mode in production
+- **GIVEN** `NODE_ENV=production` and `AUTH_MODE=dev`
+- **WHEN** the process starts
+- **THEN** startup fails
+
+### Requirement: Human writes send a request header
+A state-changing request from a human principal MUST include `X-Annot-Request: 1`. When an `Origin` is present, its host MUST match the `Host` header or the request URL host.
+
+#### Scenario: Missing request header
+- **GIVEN** a human reviewer
+- **WHEN** they POST an event without `X-Annot-Request: 1`
+- **THEN** the service responds forbidden
+
+### Requirement: Authorization follows role
+A notifier MAY reconcile and MUST NOT read or export annotations. A viewer MAY read and MUST NOT export. Only a reviewer SHALL create annotations, resolve, triage, reopen, or recategorise in this MVP. An AI writer MAY start a batch and comment. An AI judge MAY comment and MUST NOT start a batch or resolve.
+
+#### Scenario: Notifier reads the queue
+- **GIVEN** a principal with role `notifier`
+- **WHEN** it requests the annotation list
+- **THEN** the service responds forbidden
+
+#### Scenario: Judge tries to resolve
+- **GIVEN** a principal with role `ai-judge`
+- **WHEN** it submits `resolved`
+- **THEN** the service rejects the action
+
+### Requirement: Canonical JSONL export
+An export SHALL be UTF-8 JSONL in `seq` order, one event per line, keys sorted, with no BOM. Filters apply to the projection, and the export MUST contain every event of each matching annotation. The audit `principal` column MUST NOT be exported. The MVP route MUST be `GET /api/v1/annotations/export.jsonl`.
+
+#### Scenario: Filtered export replays a thread
+- **GIVEN** annotations filtered by book and status
+- **WHEN** a reviewer exports them
+- **THEN** every event of those annotations is present in `seq` order
+- **AND** no line contains the audit principal
+
+### Requirement: Dismissing a verdict is a human comment
+The MVP MUST NOT add an event type for dismissing a verdict. A human dismisses one by a `commented` event that replies to the verdict. The verdicts view MUST hide an annotation once a human has commented, changed status, triaged, recategorised, or resolved it after the latest verdict.
+
+#### Scenario: Reply hides the verdict
+- **GIVEN** an annotation whose latest verdict has no later human action
+- **WHEN** the reviewer comments with `reply_to` set to that verdict
+- **THEN** the annotation leaves the verdicts queue
+
+### Requirement: Annotation chrome is not green
+Annotation UI chrome MUST use ink, slate, and blue, not green, as an accent. Category colours from the book configuration MAY stay as specified. The annotation stylesheet SHALL recolour the reader's key and tip callouts so the app does not show them in green.
+
+#### Scenario: Key callout in the app
+- **GIVEN** a chapter that contains a key callout
+- **WHEN** it is shown in the annotation app
+- **THEN** the app stylesheet does not leave that callout on the reader's green hue
+
+### Requirement: Modules stay separate
+`modules/annotation` MUST NOT import `modules/translation`. Shared behavior SHALL live in `packages/reader`, `packages/anchoring`, or `packages/platform`.
+
+#### Scenario: A translation file is annotated
+- **GIVEN** a translated chapter that exists in git
+- **WHEN** the annotation module re-anchors a remark on it
+- **THEN** it uses only the file path and the anchoring library
+- **AND** it does not call translation code
+
+### Requirement: Scope guard is not in the MVP
+The 80-non-whitespace-code-point scope guard described in the annotation spec §11.7 is not implemented. The MVP MUST NOT pretend a batch was checked by that guard. After reconcile, a category that is still used but no longer on the book's list SHALL be reported on `repo_state.category_alert` and MUST NOT block the books repository.
+
+#### Scenario: Category removed after events exist
+- **GIVEN** events that use a category the latest category file dropped
+- **WHEN** reconcile finishes
+- **THEN** `category_alert` names the book, the category, and the count
+- **AND** the books merge is already accepted
+
+## Related
+
+- Decisions D1–D21 and §18 implementation notes: [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md)
+- Schema: [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json)
+- Sample: [example.jsonl](../../../docs/annotations/example.jsonl)
+- [Anchoring](../anchoring/spec.md), [reconcile](../reconcile/spec.md), [MCP](../mcp/spec.md)

@@ -27,6 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: OpenSpec and example.jsonl
+        run: npm run validate:specs
       - name: reader tests against the books repository
         run: |
           git clone --depth 1 --branch feat/reader https://github.com/jrcligny/ai-generated-books.git /tmp/ai-generated-books

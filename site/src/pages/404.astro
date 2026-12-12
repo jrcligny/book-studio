@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+const base = import.meta.env.BASE_URL;
+---
+<Base title="Not found">
+  <h1>Page not found</h1>
+  <p>That path is not one of the published specifications.</p>
+  <p><a href={base}>Back to the specifications</a></p>
+</Base>
