@@ -1,0 +1,43 @@
+---
+import Shell from '../../layouts/Shell.astro';
+import { detailView } from '../../lib/view.ts';
+const data = await detailView(Astro.params.id || '');
+if (!data) return new Response('Annotation not found', { status: 404 });
+const ann = data.annotation;
+const bookTitle = data.books.find((b) => b.id === ann.book)?.title ?? ann.book;
+---
+<Shell title="Annotation — Book Studio" shell={data} crumbs={[{ href: '/', label: 'Books' }, { href: `/${ann.book}`, label: bookTitle }, { label: 'Annotation' }]}>
+  <main class="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[18rem_1fr]">
+    <section class="rounded-xl border p-4">
+      <div class="flex flex-wrap gap-1 text-xs">
+        <span class="badge">{ann.category}</span>
+        <span class="badge">{ann.severity}</span>
+        <span class:list={['badge', ann.status === 'resolved' ? 'badge-resolved' : ann.status === 'in_progress' ? 'badge-progress' : 'badge-open']}>{String(ann.status).replace('_', ' ')}</span>
+        <span class="badge">{ann.scope}</span>
+      </div>
+      <p class="mt-3 text-sm">{ann.body}</p>
+      {ann.acceptance_criteria && <p class="mt-2 text-sm text-muted-foreground">{ann.acceptance_criteria}</p>}
+      {ann.target?.selector?.quote?.exact && <blockquote class="mt-3 rounded-md bg-muted px-3 py-2 text-sm" lang="fr">{ann.target.selector.quote.exact}</blockquote>}
+      <p class="mt-3 font-mono text-xs text-muted-foreground">{ann.source}<br />{ann.anchor_state}{ann.anchor_method ? ` · ${ann.anchor_method}` : ''}{ann.base_sha ? ` · ${ann.base_sha.slice(0, 7)}` : ''}</p>
+      {ann.resolution && <p class="mt-3 text-sm">Resolved {ann.resolution.resolution_type} in {String(ann.resolution.resolved_in_sha || '').slice(0, 7)}{ann.resolution.pr ? ` · PR #${ann.resolution.pr}` : ''}</p>}
+    </section>
+    <section>
+      <h1 class="text-lg font-semibold">History</h1>
+      <ol class="mt-3 space-y-3">
+        {data.events.map((event) => (
+          <li class="rounded-lg border p-3 text-sm">
+            <p class="text-xs text-muted-foreground">{event.payload.type} · {event.payload.actor?.kind === 'ai' ? `${event.payload.actor.id} on behalf of ${event.payload.on_behalf_of?.id}` : event.payload.actor?.id} · seq {event.seq}</p>
+            {event.payload.body && <p class="mt-1">{event.payload.body}</p>}
+            {event.payload.verdict && <p class="mt-1 text-xs">verdict {event.payload.verdict}{event.payload.pr ? ` · PR #${event.payload.pr}` : ''}</p>}
+            {event.payload.decision && <p class="mt-1 text-xs">triage {event.payload.decision}</p>}
+          </li>
+        ))}
+      </ol>
+      <form class="mt-4" onsubmit="return false">
+        <textarea rows="3" placeholder="Add a comment…" class="w-full rounded-md border bg-background p-2 text-sm"></textarea>
+        <p data-error class="mt-1 text-sm text-destructive"></p>
+        <button type="button" class="mt-2 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" data-annot-action="comment" data-id={ann.annotation_id}>Comment</button>
+      </form>
+    </section>
+  </main>
+</Shell>

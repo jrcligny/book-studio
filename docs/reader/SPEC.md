@@ -1,15 +1,19 @@
 # Reader: specification
 
-Status: this document is the specification of the reader and lives in `jrcligny/book-studio`. The **code** it describes currently lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books), under `tools/reader`, on branch `feat/reader` ([PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)), except section 12 (the annotation-app mode, planned, not built) and the divergences listed in section 13 (code that still follows a superseded design). Otherwise this document describes what that code does. Until the code moves into this repository (annotation SPEC §17), a change of the code or of this spec must be made with the other in mind, in two pull requests. The annotation service (Postgres as source of truth; single-node k3s on an OVH VPS, published only through a Cloudflare Tunnel behind Cloudflare Access, with no open port; polling of GitHub; an MCP server for Grok), the event model and the annotation rules are specified in [`../annotations/SPEC.md`](../annotations/SPEC.md), referred to below as **the annotation SPEC**. This document does not restate it. Annotations are **not stored in the books repository**: the reader holds no annotation data. The annotation service will be implemented in this repository and will consume the reader as a versioned npm package (section 14).
+Status: this document is the specification of the reader and lives in `jrcligny/book-studio`. The code now lives in this repository as `packages/reader` (`@jrcligny/reader`), ported from [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) `tools/reader` on `feat/reader` ([PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). The journal checks (`checkAnnotationCategories`, `--base`, `READER_BASE_REF`) were removed on the move and are not part of the public entry. `loadBookCategories` is exported. Section 12's app mode is the annotation service in `modules/annotation`, which renders with this package. Section 15 (export add-ons) is still planned. The books repository is not edited by this move: rejected categories `workshop`, `listing` and `math` remain there until the owner removes them.
+
+**Decision (2026-12-07):** the code moves to `packages/reader` in this repository, so the specification and the implementation stay together (annotation SPEC §3.5, decision D19). Until the move is done, a change of the code or of this spec must be made with the other in mind, in two pull requests. When the code moves, the rejected per-book categories `workshop`, `listing` and `math` are removed from that tree (annotation SPEC §6.1); this pass does not modify `ai-generated-books`.
+
+The reader is the shared core of the `book-studio` monorepo (README, annotation SPEC §3.5). The annotation module, the later translation module and the export add-ons all consume it as a versioned package (section 14). They do not add Markdown parsers of their own. The annotation service is specified in [`../annotations/SPEC.md`](../annotations/SPEC.md), referred to below as **the annotation SPEC**. This document does not restate it. Annotations are **not stored in the books repository**: the reader holds no annotation data.
 
 Language rule: everything outside the books is in English (site chrome, labels, `aria-label`s, messages, comments, documentation, YAML keys and descriptions). Book content (chapters, glossaries, titles, callout labels) stays in the book language (French) and is never translated by the reader.
 
 ## 1. Goals
 
-1. One renderer, `render(md) → { html, sourceMap }`, shared by the static site and the annotation app (section 12).
+1. One renderer, `render(md) → { html, sourceMap }`, shared by the static site, the annotation app (section 12) and the export add-ons (section 15).
 2. Every displayed character of an annotatable block maps back to a character of the `.md` source, so annotations anchor to the Markdown (annotation SPEC §5.2).
-3. A static site on GitHub Pages: per-book contents, sidebar, previous / next, breadcrumb, glossary tooltips, cross-reference links, full-text search, light and dark themes.
-4. Nothing is written to the chapters. Generated files are limited to the glossary page (from `glossary.yml`) and the initial configuration files (`init-*`).
+3. A static site on GitHub Pages: per-book contents, sidebar, previous / next, breadcrumb, glossary tooltips, cross-reference links, full-text search, light and dark themes, and (planned) download links for export artifacts.
+4. Nothing is written to the chapters. Generated files are limited to the glossary page (from `glossary.yml`) and the initial configuration files (`init-*`). PDF and cheat-sheet artifacts are produced by add-ons in CI, not by this renderer writing into the book tree.
 
 ## 2. Architecture
 
@@ -20,8 +24,9 @@ Language rule: everything outside the books is in English (site chrome, labels, 
 | Site model | `src/site/model.ts` | — | `buildSiteModel({ root, base, repo, branch })`: renders every written piece once, computes URLs, previous / next, navigation tree, tooltip data, categories, statistics and broken cross-references. Framework-free, cached per options |
 | Site | `web/` (Astro `srcDir`), `astro.config.mjs` | Astro 7 (static output), React 19 islands, Tailwind CSS 4, shadcn/ui (Radix), Pagefind, Mermaid | Pages, endpoints, chrome |
 | Annotation helpers | `client/anchor.js`, `/assets/sourcemap.js` | Plain ES modules | DOM range ↔ block offsets ↔ source range |
-| Annotation app (planned) | Not in this repository yet | Astro SSR (Node adapter), same components, React islands | Reading view of the annotation service, section 12 |
+| Annotation app (planned) | `modules/annotation` in `book-studio` (not built) | Astro SSR (Node adapter), same components, React islands | Reading view of the annotation module, section 12 |
 | CLI | `src/cli/*.ts` | Node ≥ 22.18 (type stripping) | `check`, `report`, `gen-glossary`, `init-books`, `init-glossary` |
+| Export add-ons (planned) | `addons/pdf`, `addons/cheatsheet` in `book-studio` | Shared `render()`, add-on CSS / Puppeteer | Artifact producers; they do not parse Markdown themselves (section 15) |
 
 ### 2.1 Why Astro with React islands
 
@@ -43,6 +48,7 @@ shadcn/ui components live in `web/components/ui/` and are added with the shadcn 
 | `SiteBreadcrumb` | Breadcrumb | static | Books › book › part › piece |
 | `Pager` | Button (`asChild`, outline) | static | Previous / next with the target piece title, at the top and bottom of each page; Contents link at the ends of a book |
 | `GlossaryPopover` | Popover with a virtual anchor | `client:idle` | Tooltip for `a.gloss` links, see section 6.4 |
+| Downloads (planned) | Button or link in the book and chapter chrome | static | “Download PDF”, “Cheat sheet” (and later other artifacts) when `book.yml` declares `exports:` (section 15). The files are CI artifacts of `ai-generated-books`, not generated by the Pages build. |
 
 Layout: `web/layouts/Reader.astro`. Pages: `web/pages/index.astro` (home, from the root `README.md`), `web/pages/[book]/index.astro` (book home, from the book `README.md`, "Start reading" button), `web/pages/[book]/[chapter]/index.astro` (a piece).
 
@@ -121,6 +127,8 @@ parts:
 ```
 
 When absent: the structure is read from the book `README.md` (contents lists, and the « À venir » table for planned pieces, placed before the back matter). `npm run check` fails when `book.yml` and the README disagree on the sequence of pieces (file, title, status), when a `written` file is missing, on an invalid status, or on duplicate ids. `id` and `aliases` are free.
+
+**`exports` (planned).** A book that should produce artifacts declares an `exports:` block in this file (format in [`../exports/DESIGN.md`](../exports/DESIGN.md)). Absent means no download links in the chrome and no export artifacts for that book. The reader does not run the add-ons; CI in `ai-generated-books` does.
 
 ### 4.3 `<book>/glossary.yml`
 
@@ -314,13 +322,13 @@ Skip link to `#content`; landmarks (`header`, `nav` "Books and chapters", breadc
 
 ## 12. Annotation-app mode (planned, not built)
 
-Annotations are captured, stored and triaged by the **annotation service**, which runs on the owner's single-node k3s cluster (an OVH VPS, reachable only through a Cloudflare Tunnel and Cloudflare Access) and keeps its data in Postgres (annotation SPEC §3, §13). Its user interface is this reader, built in a second mode. The static site is unchanged.
+Annotations are captured, stored and triaged by the **annotation module** (`modules/annotation` in this repository), which runs on the owner's single-node k3s cluster (an OVH VPS, reachable only through a Cloudflare Tunnel and Cloudflare Access) and keeps its data in Postgres (annotation SPEC §3, §13). Its user interface is this reader, built in a second mode. The static site is unchanged.
 
 ### 12.1 Two targets, one renderer
 
 | | Static site | Annotation app |
 |---|---|---|
-| Host | GitHub Pages | `annot-app` of the annotation service, in `jrcligny/book-studio` (annotation SPEC §3.5, §13) |
+| Host | GitHub Pages | App of the annotation module (`modules/annotation`), in `jrcligny/book-studio` (annotation SPEC §3.5, §13) |
 | Build | Astro static output (`dist/`) | Astro SSR with the Node adapter |
 | Source text | Working tree at build time | Git objects at a `ref`, read from the service's mirror (annotation SPEC §5.5) |
 | Audience | Public | Never public: only the people that Cloudflare Access authenticates and the service's allowlist admits (annotation SPEC §14) |
@@ -394,14 +402,14 @@ Sections 12 and this one were written for the architecture change recorded in th
 
 ## 14. Published package (planned)
 
-The annotation service will be implemented in this repository (`jrcligny/book-studio`, annotation SPEC §3.5) and must consume this reader as a **versioned npm package**, not as a git submodule. This section is the contract of that package. It is not published yet (section 13, item 7). For as long as the reader **code** stays in `jrcligny/ai-generated-books`, the package is published from there; if the code moves here (annotation SPEC §17), publishing moves with it.
+The annotation module, the later translation module and the export add-ons, implemented in this repository (`jrcligny/book-studio`, annotation SPEC §3.5), must consume this reader as a **versioned npm package**, not as a git submodule, and must not parse book Markdown themselves. This section is the contract of that package. It is not published yet (section 13, item 7). **Decision:** the code moves to `packages/reader` in this repository and the package is published from here; until the move is done, it is published from `jrcligny/ai-generated-books`. The contract stays the same either way.
 
 ### 14.1 Identity and release
 
 - **Name (to confirm):** `@jrcligny/reader`. The current private `package.json` uses `@ai-generated-books/reader`; GitHub Packages scopes a package to the owner, so the published name should start with `@jrcligny/`. Confirm when the first release is cut.
-- **Registry:** GitHub Packages (`https://npm.pkg.github.com`), published from a release workflow in `ai-generated-books` on a tag such as `reader-v1.2.3`. The workflow is to be added once `tools/reader` is on the default branch (PR #22). The service authenticates to the registry with `read:packages` and pins the version in its lockfile.
-- **What is published:** the **library** only — `src/render.ts`, `src/sourcemap.ts`, `src/text.ts`, the loaders (`src/books.ts`, `src/glossary.ts`, `src/categories.ts`, `src/site/model.ts`), `src/types.ts`, and the client helper `client/anchor.js` (as a subpath export). The Astro site, shadcn/ui chrome, Pagefind and the CLI are not part of the package; they stay in `jrcligny/ai-generated-books` for GitHub Pages. The published artifact should be ESM with type declarations, for Node ≥ 22.18, without requiring the site's dependencies (Astro, React, Tailwind) at runtime for server-side `render()`.
-- **Not a submodule.** A submodule tracks a moving branch, has no useful semver and complicates CI. A versioned package is the contract the service can pin and upgrade deliberately.
+- **Registry:** GitHub Packages (`https://npm.pkg.github.com`), published from a release workflow in `ai-generated-books` on a tag such as `reader-v1.2.3`, for as long as the code lives there. The workflow is to be added once `tools/reader` is on the default branch (PR #22). After a move to `packages/reader`, the workflow lives in `book-studio` and the tag scheme can stay the same. Consumers authenticate to the registry with `read:packages` and pin the version in their lockfile.
+- **What is published:** the **library** only — `src/render.ts`, `src/sourcemap.ts`, `src/text.ts`, the loaders (`src/books.ts`, `src/glossary.ts`, `src/categories.ts`, `src/site/model.ts`), `src/types.ts`, and the client helper `client/anchor.js` (as a subpath export). The Astro site, shadcn/ui chrome, Pagefind and the CLI are not part of the package; they stay in `jrcligny/ai-generated-books` for GitHub Pages (the Pages site depends on the package). Export add-ons depend on the same library and keep their print CSS in `addons/`. The published artifact should be ESM with type declarations, for Node ≥ 22.18, without requiring the site's dependencies (Astro, React, Tailwind) at runtime for server-side `render()`.
+- **Not a submodule.** A submodule tracks a moving branch, has no useful semver and complicates CI. A versioned package is the contract each consumer can pin and upgrade deliberately.
 
 ### 14.2 Semver
 
@@ -458,3 +466,24 @@ Today every loader takes a root directory. The service can call them on a `git a
 ### 14.6 Event schema
 
 The event JSON Schema is not part of this package. It lives in [`docs/annotations/`](../annotations/) of this repository (annotation SPEC §3.5).
+
+## 15. Export add-ons
+
+This section is **planned**. The design, including the add-on interface, the migration of the existing PDF chain, and the split between cheat-sheet content and tooling, is in [`../exports/DESIGN.md`](../exports/DESIGN.md). This section records only what the *reader* must do.
+
+Export add-ons (`addons/pdf`, `addons/cheatsheet`, and later others) live in `book-studio`. They take the shared render output — the same HTML, source map, glossary links, heading anchors and Mermaid diagrams as the site — plus the book configuration, and they produce artifacts (a whole-book PDF in the O'Reilly 7 × 9.19 in format, A4 one-page cheat sheets, and so on). They must not introduce a second Markdown pipeline. The existing `tools/pdf` chain in `ai-generated-books` (`ML/pdf-du-livre`) uses pandoc; migrating it means keeping its print CSS and two-pass table of contents, and replacing pandoc with this package's `render()`.
+
+**`exports` in `book.yml`.** A book that wants artifacts declares them there (format in the exports DESIGN). The reader does not run the add-ons at Pages-build time. CI in `ai-generated-books` does, and publishes the files (a GitHub Release, or download links from Pages, or both).
+
+**Chrome.** When `exports` is present, the book home and the chapter chrome expose the matching links, for example “Download PDF” and “Cheat sheet”. The `href` points at the published artifact for the current book (and, later, for the current language — an English PDF is a later, decoupled step, once translated files exist). A book with no `exports` key has no such links.
+
+**Priority.** Repo-wide work is reader, then annotation MVP, then these add-ons, then translation (README, exports DESIGN §7). That order is decided: export add-ons do not start before the annotation MVP.
+
+Future add-ons (EPUB, print-friendly HTML, per-chapter PDF, slides) are ideas only; they are not specified here.
+
+## 16. Decisions recorded on 2026-12-07
+
+1. **The reader code moves into `jrcligny/book-studio`, as `packages/reader`.** This specification already lives here; the annotation module, the translation module and the export add-ons all depend on the package. Books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The package name (`@jrcligny/reader`) and the contract in section 14 move with the code. Until the move is done, the implementation remains `tools/reader` on `feat/reader`.
+
+2. **Export add-ons come after the annotation MVP** (exports DESIGN §7). The existing `ML/pdf-du-livre` branch does not change that order.
+

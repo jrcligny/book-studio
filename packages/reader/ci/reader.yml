@@ -1,0 +1,74 @@
+# Historical GitHub Pages workflow from tools/reader. It is not installed:
+# this token cannot write .github/workflows. The monorepo test workflow is
+# deploy/workflows/ci.yml, which the owner copies by hand.
+name: Reader
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Checks, tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/reader
+    env:
+      # Site URL and base path for GitHub Pages (https://<owner>.github.io/<repo>/).
+      READER_SITE: https://${{ github.repository_owner }}.github.io
+      READER_BASE: /${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the deprecated-category check compares with the base branch
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/reader/package-lock.json
+      - run: npm ci
+      - name: Consistency checks (README ↔ book.yml, glossary.yml ↔ glossary page, annotation categories)
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            base="$(git merge-base HEAD "origin/${{ github.base_ref }}")"
+          else
+            base="${{ github.event.before }}"
+            git cat-file -e "$base^{commit}" 2>/dev/null || base=""
+          fi
+          npm run check -- ${base:+--base "$base"}
+      - name: Unit tests, including fidelity (rendered text = slice of the .md source)
+        run: npm test
+      - name: Build the site (Astro + Pagefind)
+        run: npm run build
+      - name: Post-build tests on dist/
+        run: npm run test:dist
+      - name: Upload the Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: tools/reader/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

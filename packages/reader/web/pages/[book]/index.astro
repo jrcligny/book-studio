@@ -1,0 +1,23 @@
+---
+import Reader from '@/layouts/Reader.astro';
+import { getSite } from '@/lib/site';
+import { SiteBreadcrumb } from '@/components/reader/SiteBreadcrumb';
+import { Button } from '@/components/ui/button';
+
+export function getStaticPaths() {
+  return getSite().books.map((b) => ({ params: { book: b.book.id }, props: { id: b.book.id } }));
+}
+const site = getSite();
+const bm = site.books.find((b) => b.book.id === Astro.props.id)!;
+---
+<Reader title={bm.book.title} book={bm.book.id}>
+  <div class="mx-auto max-w-3xl">
+    <SiteBreadcrumb items={[{ title: 'Books', url: site.base }, { title: bm.book.title, lang: bm.book.lang }]} />
+    {bm.firstPage && (
+      <Button asChild className="mb-6 h-auto whitespace-normal py-2">
+        <a href={bm.firstPage.url}>Start reading: <span lang={bm.book.lang}>{bm.firstPage.title}</span></a>
+      </Button>
+    )}
+    <article lang={bm.book.lang} class="reader-prose prose prose-neutral max-w-none dark:prose-invert" set:html={bm.homeHtml} />
+  </div>
+</Reader>

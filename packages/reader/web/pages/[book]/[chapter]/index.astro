@@ -1,0 +1,43 @@
+---
+import Reader from '@/layouts/Reader.astro';
+import { getSite } from '@/lib/site';
+import { SiteBreadcrumb } from '@/components/reader/SiteBreadcrumb';
+import { Pager } from '@/components/reader/Pager';
+
+export function getStaticPaths() {
+  return getSite().pages.map((p) => ({ params: { book: p.book.id, chapter: p.chapter.id }, props: { url: p.url } }));
+}
+const site = getSite();
+const page = site.pages.find((p) => p.url === Astro.props.url)!;
+const { book, chapter, part, result } = page;
+const contents = { url: `${site.base}${book.id}/`, title: book.title };
+const crumbs = [
+  { title: 'Books', url: site.base },
+  { title: book.title, url: contents.url, lang: book.lang },
+  ...(part.title ? [{ title: part.title, lang: book.lang }] : []),
+  { title: chapter.title, lang: book.lang },
+];
+---
+<Reader title={`${result.title || chapter.title} — ${book.title}`} book={book.id} chapter={chapter.id}>
+  <div class="mx-auto max-w-3xl">
+    <SiteBreadcrumb items={crumbs} />
+    <Pager prev={page.prev} next={page.next} contents={contents} lang={book.lang} />
+    <article
+      id="text"
+      lang={book.lang}
+      class="reader-prose prose prose-neutral max-w-none dark:prose-invert"
+      data-annotatable
+      data-source={page.srcPath}
+      data-book={book.id}
+      data-chapter={chapter.id}
+      data-pagefind-body
+      data-pagefind-meta={`book:${book.title}`}
+      set:html={result.html}
+    />
+    <Pager prev={page.prev} next={page.next} contents={contents} lang={book.lang} />
+    <footer class="mt-8 flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+      <a class="underline underline-offset-2" href={page.githubUrl}>View source on GitHub</a>
+      <a class="underline underline-offset-2" href="page.json">Source map (page.json)</a>
+    </footer>
+  </div>
+</Reader>

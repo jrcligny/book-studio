@@ -1,0 +1,40 @@
+# Local annotation service. The app image runs with AUTH_MODE=dev, which the
+# process refuses when NODE_ENV=production. Copy the books repository (or
+# fixtures/books) is mounted at /books; the entrypoint commits it if it has no git history.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: annot
+      POSTGRES_PASSWORD: annot
+      POSTGRES_DB: annot
+    ports:
+      - "5432:5432"
+    volumes:
+      - annot-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U annot -d annot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://annot:annot@db:5432/annot
+      BOOKS_PATH: /books
+      BOOKS_BRANCH: main
+      BOOKS_OWNER: jrcligny
+      BOOKS_NAME: ai-generated-books
+      AUTH_MODE: dev
+      NODE_ENV: development
+      PORT: "3000"
+      ANNOT_CACHE: /tmp/annot-cache
+    volumes:
+      - ./fixtures/books:/books
+volumes:
+  annot-pg:
