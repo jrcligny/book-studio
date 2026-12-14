@@ -1,12 +1,19 @@
 #!/bin/sh
+# Shared by the local image and the Coolify image.
+# docker-compose.yml is for development only. Production is Coolify, which
+# builds the Dockerfile and does not use compose. See docs/deploy/COOLIFY.md.
 set -eu
-# A mounted fixture or a fresh clone has no commits until this runs.
-# Compose overrides NODE_ENV to development so AUTH_MODE=dev is accepted.
-if [ -n "${BOOKS_PATH:-}" ] && [ -d "$BOOKS_PATH" ] && [ ! -d "$BOOKS_PATH/.git" ]; then
-  git -C "$BOOKS_PATH" init -b "${BOOKS_BRANCH:-main}"
-  git -C "$BOOKS_PATH" config user.email "book-studio@localhost"
-  git -C "$BOOKS_PATH" config user.name "book-studio"
-  git -C "$BOOKS_PATH" add -A
-  git -C "$BOOKS_PATH" commit -m "local books snapshot"
+
+if [ "$(id -u)" = 0 ]; then
+  books="${BOOKS_PATH:-/books}"
+  cache="${ANNOT_CACHE:-/tmp/annot-cache}"
+  mkdir -p "$books" "$cache"
+  chown -R node:node "$books" "$cache"
+  if command -v runuser >/dev/null 2>&1; then
+    exec runuser -u node -- "$0"
+  fi
+  exec su --preserve-environment node -s /bin/sh -c "exec \"$0\""
 fi
-exec node modules/annotation/dist/server/entry.mjs
+
+cd /app
+exec node --experimental-strip-types ./modules/annotation/serve.ts

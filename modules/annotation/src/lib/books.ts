@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GitMirror } from '@book-studio/platform';
+import { ensureBooksCheckout, GitMirror, type CheckoutState } from '@book-studio/platform';
 import {
   chaptersOf,
   getCategories,
@@ -24,6 +24,28 @@ export function mirrorOf(cfg: AppConfig): GitMirror {
     deployKey: cfg.booksDeployKey,
     knownHosts: cfg.booksKnownHosts,
   });
+}
+
+/** Clone an empty BOOKS_PATH, or snapshot a dev mount that has files and no git history. */
+export function provisionBooks(cfg: AppConfig): CheckoutState {
+  return ensureBooksCheckout({
+    path: cfg.booksPath,
+    branch: cfg.booksBranch,
+    remote: cfg.booksRemote,
+    deployKey: cfg.booksDeployKey,
+    knownHosts: cfg.booksKnownHosts,
+    snapshotIfDirty: cfg.nodeEnv !== 'production',
+  });
+}
+
+/** Cheap readiness probe: a git checkout with a commit, and no network fetch. */
+export function booksCheckoutReady(cfg: AppConfig): boolean {
+  try {
+    if (!cfg.booksPath || !existsSync(join(cfg.booksPath, '.git'))) return false;
+    return /^[0-9a-f]{40}$/.test(mirrorOf(cfg).tip());
+  } catch {
+    return false;
+  }
 }
 
 export function treeAt(cfg: AppConfig, sha: string): string {

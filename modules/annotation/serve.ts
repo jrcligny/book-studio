@@ -1,0 +1,21 @@
+/**
+ * Production entry: refuse a bad auth mode, clone an empty books checkout, migrate, then listen.
+ * The Astro server binds HOST (default from the image: 0.0.0.0) and PORT (default 3000).
+ */
+import { assertRuntime, config } from './src/lib/config.ts';
+import { provisionBooks } from './src/lib/books.ts';
+import { migrate } from './src/lib/db.ts';
+
+const cfg = config();
+try {
+  assertRuntime(cfg);
+  const state = provisionBooks(cfg);
+  console.log(`books checkout: ${state} at ${cfg.booksPath} (ref ${cfg.booksBranch})`);
+  await migrate(cfg);
+  console.log(`annotation service uid ${process.getuid?.() ?? 'unknown'} auth ${cfg.authMode}`);
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
+
+await import('./dist/server/entry.mjs');

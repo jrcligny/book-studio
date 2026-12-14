@@ -26,8 +26,7 @@ export async function reconcile(client: pg.PoolClient, cfg: AppConfig, principal
   const lock = await client.query(`SELECT pg_try_advisory_xact_lock($1) AS ok`, [repo.id]);
   if (!lock.rows[0].ok) throw new HttpError(409, 'conflict', 'a reconcile is already running');
   const git = mirrorOf(cfg);
-  git.fetch();
-  const tip = git.tip();
+  const tip = git.moveToTip();
   const state = await client.query(`SELECT processed_sha, category_alert FROM annotation.repo_state WHERE repo_id = $1 FOR UPDATE`, [repo.id]);
   const processed = state.rows[0]?.processed_sha as string | null;
   const merged = await recordPullRequests(client, repo.id, git, body, tip);

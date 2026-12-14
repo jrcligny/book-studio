@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "astro dev --host 0.0.0.0 --port 3000",
     "build": "astro build",
-    "start": "node ./dist/server/entry.mjs",
+    "start": "node --experimental-strip-types serve.ts",
+    "migrate": "node --experimental-strip-types migrate.ts",
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "annot": "node --experimental-strip-types src/cli.ts"
   },
@@ -26,7 +27,6 @@
     "astro": "^7.4.13",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "jose": "^6.1.3",
     "lucide-react": "^1.84.0",
     "pg": "^8.16.3",
     "radix-ui": "^1.8.1",

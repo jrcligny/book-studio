@@ -1,0 +1,50 @@
+# Example of a production-shaped compose file. Coolify must not use this file
+# or docker-compose.yml. Coolify builds the Dockerfile and attaches its own
+# private Postgres 16 resource. See docs/deploy/COOLIFY.md.
+#
+# No password is written here, and Postgres has no host port. The published
+# app port is only for a local trial of this example. On the VPS, Traefik
+# reaches the container and port 3000 stays off the public interface.
+# Export DATABASE_URL, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, and
+# AUTH_ALLOWED_USERS before `docker compose -f docker-compose.prod.yml up`.
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    volumes:
+      - annot-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      AUTH_MODE: proxy
+      AUTH_ALLOWED_USERS: ${AUTH_ALLOWED_USERS:?set AUTH_ALLOWED_USERS}
+      AUTH_PROXY_USER_HEADER: ${AUTH_PROXY_USER_HEADER:-X-Auth-Request-User}
+      BOOKS_PATH: /books
+      BOOKS_REMOTE: ${BOOKS_REMOTE:-https://github.com/jrcligny/ai-generated-books}
+      BOOKS_REF: ${BOOKS_REF:-main}
+      ANNOT_CACHE: /tmp/annot-cache
+    volumes:
+      - books:/books
+volumes:
+  annot-pg:
+  books:

@@ -12,9 +12,9 @@ Postgres 16 and Node 22. From the repository root:
 docker compose up --build
 ```
 
-The compose file starts Postgres and the service on port 3000, with `AUTH_MODE=dev` and the fixture book mounted at `/books`. Without Docker, point `DATABASE_URL` and `BOOKS_PATH` at a local Postgres and a git clone (or `fixtures/books` after `git init`), then `npm ci && npm run dev`.
+`docker-compose.yml` is **development only**. It starts Postgres and the service on port 3000, with `AUTH_MODE=dev` and the fixture book mounted at `/books`. Do not use it on the VPS. Without Docker, point `DATABASE_URL` and `BOOKS_PATH` at a local Postgres and a git clone (or `fixtures/books` after `git init`), then `npm ci && npm run dev`.
 
-`AUTH_MODE=dev` is refused when `NODE_ENV=production`. A production image requires `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD_UI` and `ACCESS_AUD_MCP`.
+`AUTH_MODE=dev` is refused when `NODE_ENV=production`. Production is `AUTH_MODE=proxy` with `AUTH_ALLOWED_USERS` set (oauth2-proxy and Traefik on `book-studio.jrc-solutions.ovh`). See [docs/deploy/COOLIFY.md](docs/deploy/COOLIFY.md).
 
 Workflow files are in `deploy/workflows/` and are copied into `.github/workflows` by hand (the token used for this repository has no workflow scope). See `deploy/workflows/README.md`.
 
@@ -43,6 +43,7 @@ Proposed edits live in [`openspec/changes/`](openspec/changes) until they are ar
 - [Event schema](docs/annotations/annotation-event.schema.json) and [sample export](docs/annotations/example.jsonl)
 - [Translation design](docs/translation/DESIGN.md) (later phase)
 - [Exports design](docs/exports/DESIGN.md) (PDF, cheat sheets and other add-ons)
+- [Coolify deployment](docs/deploy/COOLIFY.md)
 
 ## GitHub Pages
 
