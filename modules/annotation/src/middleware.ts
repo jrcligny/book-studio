@@ -6,11 +6,12 @@ import { httpError } from './lib/errors.ts';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const path = context.url.pathname;
+  // Health routes stay unauthenticated so the platform probe can call them.
   if (path.startsWith('/api/') || path === '/mcp' || path === '/healthz' || path === '/readyz' || path === '/metrics') {
     return handleRequest(context.request);
   }
   const cfg = config();
-  if (cfg.nodeEnv === 'production') {
+  if (cfg.authMode === 'proxy' || cfg.nodeEnv === 'production') {
     try {
       await authenticate(context.request, cfg);
     } catch (err) {

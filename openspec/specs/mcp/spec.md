@@ -75,13 +75,18 @@ The MCP endpoint MUST be `POST /mcp` and MUST speak JSON-RPC. `initialize` SHALL
 - **THEN** the service returns the original event
 - **AND** the thread does not gain a second copy
 
-### Requirement: Same authorization as the API
-MCP calls MUST authenticate with the same Access JWT rules as the rest of the service. In dev mode the MCP channel MAY default the role to `ai-writer`. A notifier MUST NOT call read or export tools.
+### Requirement: Bearer key on /mcp
+`POST /mcp` MUST authenticate with `Authorization: Bearer` and an API key whose role is `mcp`. In dev mode the MCP channel MAY default the role to `ai-writer` without a key. A missing, invalid, or revoked key MUST return 401. A `ci` key MUST NOT call MCP. This replaces Cloudflare Access as of 2026-12-14.
 
 #### Scenario: Dev MCP role
 - **GIVEN** `AUTH_MODE=dev` and no dev-role header
 - **WHEN** a client calls `tools/list` on `/mcp`
 - **THEN** the principal role is `ai-writer`
+
+#### Scenario: Missing key
+- **GIVEN** `AUTH_MODE=proxy`
+- **WHEN** a client calls `POST /mcp` without a Bearer key
+- **THEN** the service responds unauthorized
 
 ## Related
 

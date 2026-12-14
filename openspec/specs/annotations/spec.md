@@ -122,18 +122,42 @@ A human SHALL change category outside triage with a `recategorized` event whose 
 - **THEN** the service rejects it
 - **AND** tells the reviewer to modify through triage
 
-### Requirement: Access is the only production identity
-In production every request except cluster-local health checks MUST carry a Cloudflare Access JWT that the service validates. The service MUST NOT trust a plain identity header. The allowlist SHALL map that identity to an actor. The owner is the only allowlisted human, and the identity provider is GitHub. `AUTH_MODE=dev` MUST be refused when `NODE_ENV` is `production`.
-
-#### Scenario: Production without a JWT
-- **GIVEN** `NODE_ENV=production` and no Access JWT
-- **WHEN** a client calls the JSON API
-- **THEN** the service rejects the request
+### Requirement: Proxy identity in production
+In production the process MUST refuse to start unless `AUTH_MODE=proxy` and `AUTH_ALLOWED_USERS` is set. `AUTH_MODE=dev` MUST be refused when `NODE_ENV` is `production`. Except for `/healthz`, `/readyz`, and `/mcp`, every request MUST carry the proxy user header, and that user MUST be on the allowlist. This replaces Cloudflare Access as of 2026-12-14.
 
 #### Scenario: Dev mode in production
 - **GIVEN** `NODE_ENV=production` and `AUTH_MODE=dev`
 - **WHEN** the process starts
 - **THEN** startup fails
+
+#### Scenario: Production without an allowlist
+- **GIVEN** `NODE_ENV=production`, `AUTH_MODE=proxy`, and no `AUTH_ALLOWED_USERS`
+- **WHEN** the process starts
+- **THEN** startup fails
+
+#### Scenario: Missing proxy header
+- **GIVEN** `AUTH_MODE=proxy` and no proxy user header
+- **WHEN** a client calls the JSON API
+- **THEN** the service rejects the request
+
+#### Scenario: User not allowlisted
+- **GIVEN** a proxy user header that is not in `AUTH_ALLOWED_USERS`
+- **WHEN** a client calls the JSON API
+- **THEN** the service responds forbidden
+
+### Requirement: API keys for MCP and reconcile
+`/mcp` MUST require `Authorization: Bearer` with a key of role `mcp`. `POST /api/v1/reconcile` MUST accept a Bearer key of role `ci`. A missing, unknown, or revoked key MUST return 401. The service MUST store only the SHA-256 hash, a `bks_` prefix, the name, the role, and timestamps. The full key MUST be returned only at creation. A reviewer MAY create and revoke keys.
+
+#### Scenario: Create shows the secret once
+- **GIVEN** a reviewer
+- **WHEN** they create an API key
+- **THEN** the response contains a `bks_` token
+- **AND** a later list of keys does not contain that token
+
+#### Scenario: Revoked key
+- **GIVEN** an API key that has been revoked
+- **WHEN** a client presents it
+- **THEN** the service responds unauthorized
 
 ### Requirement: Human writes send a request header
 A state-changing request from a human principal MUST include `X-Annot-Request: 1`. When an `Origin` is present, its host MUST match the `Host` header or the request URL host.

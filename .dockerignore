@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/.astro
+**/dist
+site
+scratch
+.env
+*.log
+coverage
+data
+openspec

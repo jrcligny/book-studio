@@ -14,10 +14,10 @@ export interface AppConfig {
   devActorId: string;
   devEmail: string;
   devModel: string;
-  accessTeamDomain: string;
-  accessAudUi: string;
-  accessAudMcp: string;
-  accessAudCi: string;
+  /** Lowercased GitHub logins allowed through the proxy. */
+  allowedUsers: string[];
+  /** Request header Traefik sets from oauth2-proxy. Default X-Auth-Request-User. */
+  proxyUserHeader: string;
   inlineJobs: boolean;
   cacheDir: string;
   thresholds: Thresholds;
@@ -25,40 +25,62 @@ export interface AppConfig {
   port: number;
 }
 
+function blank(value: string | undefined): string {
+  return value?.trim() ?? '';
+}
+
+/** Dev is the default only outside production. Production with no AUTH_MODE stays unconfigured. */
+function authModeOf(env: NodeJS.ProcessEnv, nodeEnv: string): string {
+  const raw = blank(env.AUTH_MODE);
+  if (raw) return raw;
+  return nodeEnv === 'production' ? '' : 'dev';
+}
+
 export function config(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const nodeEnv = blank(env.NODE_ENV) || 'development';
   return {
-    databaseUrl: env.DATABASE_URL || 'postgres://annot:annot@127.0.0.1:5432/annot',
-    booksPath: env.BOOKS_PATH || '',
-    booksBranch: env.BOOKS_BRANCH || 'main',
-    booksRemote: env.BOOKS_REMOTE || undefined,
-    booksDeployKey: env.BOOKS_DEPLOY_KEY || undefined,
-    booksKnownHosts: env.BOOKS_KNOWN_HOSTS || undefined,
-    booksOwner: env.BOOKS_OWNER || 'jrcligny',
-    booksName: env.BOOKS_NAME || 'ai-generated-books',
-    authMode: env.AUTH_MODE || 'dev',
-    nodeEnv: env.NODE_ENV || 'development',
-    devActorId: env.DEV_ACTOR_ID || 'jrcligny',
-    devEmail: env.DEV_EMAIL || 'jrcligny@localhost',
-    devModel: env.DEV_AI_MODEL || 'dev-model',
-    accessTeamDomain: env.ACCESS_TEAM_DOMAIN || '',
-    accessAudUi: env.ACCESS_AUD_UI || '',
-    accessAudMcp: env.ACCESS_AUD_MCP || '',
-    accessAudCi: env.ACCESS_AUD_CI || '',
+    databaseUrl: blank(env.DATABASE_URL) || (nodeEnv === 'production' ? '' : 'postgres://annot:annot@127.0.0.1:5432/annot'),
+    booksPath: blank(env.BOOKS_PATH) || '/books',
+    booksBranch: blank(env.BOOKS_REF) || blank(env.BOOKS_BRANCH) || 'main',
+    booksRemote: blank(env.BOOKS_REMOTE) || undefined,
+    booksDeployKey: blank(env.BOOKS_DEPLOY_KEY) || undefined,
+    booksKnownHosts: blank(env.BOOKS_KNOWN_HOSTS) || undefined,
+    booksOwner: blank(env.BOOKS_OWNER) || 'jrcligny',
+    booksName: blank(env.BOOKS_NAME) || 'ai-generated-books',
+    authMode: authModeOf(env, nodeEnv),
+    nodeEnv,
+    devActorId: blank(env.DEV_ACTOR_ID) || 'jrcligny',
+    devEmail: blank(env.DEV_EMAIL) || 'jrcligny@localhost',
+    devModel: blank(env.DEV_AI_MODEL) || 'dev-model',
+    allowedUsers: (env.AUTH_ALLOWED_USERS || '')
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean),
+    proxyUserHeader: blank(env.AUTH_PROXY_USER_HEADER) || 'X-Auth-Request-User',
     inlineJobs: env.ANNOT_INLINE_JOBS !== '0',
-    cacheDir: env.ANNOT_CACHE || '/tmp/book-studio-cache',
+    cacheDir: blank(env.ANNOT_CACHE) || '/tmp/book-studio-cache',
     thresholds: thresholdsFromEnv(env),
     scopeGuardTolerance: Number(env.ANNOT_SCOPE_GUARD_TOLERANCE || 80),
     port: Number(env.PORT || 3000),
   };
 }
 
-/** Production refuses the dev identity and refuses to start without Access settings. */
+/**
+ * Production boots only with AUTH_MODE=proxy and a non-empty AUTH_ALLOWED_USERS.
+ * AUTH_MODE=dev and an unset mode are refused. There is no Cloudflare Access mode.
+ */
 export function assertRuntime(cfg: AppConfig = config()): void {
-  if (cfg.nodeEnv === 'production') {
-    if (cfg.authMode === 'dev') throw new Error('AUTH_MODE=dev is refused when NODE_ENV=production');
-    if (!cfg.accessTeamDomain || !cfg.accessAudUi || !cfg.accessAudMcp) {
-      throw new Error('production requires ACCESS_TEAM_DOMAIN, ACCESS_AUD_UI and ACCESS_AUD_MCP');
-    }
-  }
   if (!cfg.booksPath) throw new Error('BOOKS_PATH is required');
+  if (cfg.nodeEnv !== 'production') return;
+  if (!cfg.databaseUrl) throw new Error('DATABASE_URL is required when NODE_ENV=production');
+  if (cfg.authMode === 'dev') throw new Error('AUTH_MODE=dev is refused when NODE_ENV=production');
+  if (cfg.authMode !== 'proxy') {
+    throw new Error(
+      'refusing to start: production requires AUTH_MODE=proxy. AUTH_MODE=dev is refused.',
+    );
+  }
+  if (!cfg.proxyUserHeader) throw new Error('AUTH_PROXY_USER_HEADER is empty');
+  if (cfg.allowedUsers.length === 0) {
+    throw new Error('AUTH_MODE=proxy requires AUTH_ALLOWED_USERS');
+  }
 }

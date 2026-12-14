@@ -3,8 +3,9 @@ import { authenticate, requireCsrf, type Principal } from './auth.ts';
 import { ensureReady, getPool, withTx } from './db.ts';
 import { HttpError, httpError } from './errors.ts';
 import { createAnnotation, postEvent, recordVerdict, startBatch } from './actions.ts';
+import { createApiKey, listApiKeys, revokeApiKey } from './keys.ts';
 import { reconcile, repoStatus } from './reconcile.ts';
-import { categoriesAt, mirrorOf, treeAt } from './books.ts';
+import { booksCheckoutReady, categoriesAt, mirrorOf, treeAt } from './books.ts';
 import { eventsFor, exportEvents, getAnnotation, listAnnotations, type Projection } from './store.ts';
 import { listBooks } from '@jrcligny/reader';
 
@@ -62,11 +63,12 @@ export async function handleRequest(request: Request, cfg: AppConfig = loadConfi
   const url = new URL(request.url);
   try {
     if (request.method === 'GET' && url.pathname === '/healthz') return json({ ok: true });
-    if (request.method === 'GET' && (url.pathname === '/readyz' || url.pathname === '/metrics')) {
+    if (request.method === 'GET' && url.pathname === '/readyz') return readiness(cfg);
+    if (request.method === 'GET' && url.pathname === '/metrics') {
       await ensureReady(cfg);
+      await authenticate(request, cfg);
       await getPool(cfg).query('SELECT 1');
-      if (url.pathname === '/metrics') return new Response('annot_up 1\n', { headers: { 'content-type': 'text/plain' } });
-      return json({ ok: true, books: Boolean(mirrorOf(cfg).tip()) });
+      return new Response('annot_up 1\n', { headers: { 'content-type': 'text/plain' } });
     }
     if (url.pathname === '/mcp') return handleMcp(request, cfg);
     if (!url.pathname.startsWith('/api/v1/')) return json({ error: { code: 'not_found', message: 'not found' } }, 404);
@@ -80,10 +82,42 @@ export async function handleRequest(request: Request, cfg: AppConfig = loadConfi
   }
 }
 
+async function readiness(cfg: AppConfig): Promise<Response> {
+  let postgres = false;
+  try {
+    await ensureReady(cfg);
+    await getPool(cfg).query('SELECT 1');
+    postgres = true;
+  } catch {
+    postgres = false;
+  }
+  const books = booksCheckoutReady(cfg);
+  const ok = postgres && books;
+  return json({ ok, checks: { postgres, books } }, ok ? 200 : 503);
+}
+
 async function route(request: Request, url: URL, principal: Principal, cfg: AppConfig): Promise<Response> {
   const path = url.pathname;
   if (request.method === 'GET' && path === '/api/v1/whoami') {
     return json({ role: principal.role, actor: principal.actor, on_behalf_of: principal.onBehalfOf ?? null, channel: principal.channel });
+  }
+  if (request.method === 'GET' && path === '/api/v1/keys') {
+    const { authorize } = await import('./auth.ts');
+    authorize(principal, 'manage_keys');
+    return json({ keys: await listApiKeys(cfg) });
+  }
+  if (request.method === 'POST' && path === '/api/v1/keys') {
+    const { authorize } = await import('./auth.ts');
+    authorize(principal, 'manage_keys');
+    const body = await readJson(request);
+    const created = await createApiKey(cfg, body);
+    return json(created, 201);
+  }
+  const revokeKey = path.match(/^\/api\/v1\/keys\/(\d+)\/revoke$/);
+  if (request.method === 'POST' && revokeKey) {
+    const { authorize } = await import('./auth.ts');
+    authorize(principal, 'manage_keys');
+    return json({ key: await revokeApiKey(cfg, Number(revokeKey[1])) });
   }
   if (request.method === 'GET' && path === '/api/v1/repo') {
     return json(await withTx((c) => repoStatus(c, cfg)));

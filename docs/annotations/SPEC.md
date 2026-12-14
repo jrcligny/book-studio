@@ -4,7 +4,7 @@ Behavioral requirements that stay in sync with the code are the OpenSpec files [
 
 Status: draft, schema version `1.0`. This document lives in `jrcligny/book-studio`. The annotation service it describes is not implemented yet. The reader library that today lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)) will move to `packages/reader` in this repository (decision, section 3.5). Until that move, only that library exists: the renderer, the source map, the category loader and the static category checks. This document defines the architecture, the data model, the rules and the integrations that the service must follow.
 
-Architecture in one sentence: **a Postgres database owned by an annotation service is the source of truth; the service runs on a single-node k3s on an OVH VPS with no inbound port, is exposed only through a Cloudflare Tunnel behind Cloudflare Access, is notified of new default-branch commits by a GitHub Action in the books repository, renders the books with the same reader as the GitHub Pages site, fills a triage queue for the human, and offers the same data to Grok through an MCP server; JSONL exists only as an export format.** Annotations are not stored in the book repository.
+Architecture in one sentence: **a Postgres database owned by an annotation service is the source of truth; the service runs as one Coolify container behind Traefik on `book-studio.jrc-solutions.ovh`, humans sign in through oauth2-proxy, machines use API keys, a GitHub Action in the books repository notifies it of new default-branch commits, it renders the books with the same reader as the GitHub Pages site, fills a triage queue for the human, and offers the same data to Grok through an MCP server; JSONL exists only as an export format.** Annotations are not stored in the book repository. The k3s and Cloudflare Tunnel picture in section 13 is the earlier design (superseded 2026-12-14, section 14).
 
 Language: this specification, the JSON Schema and all technical documentation are in English. The books stay in French, so quoted text (`exact`, `prefix`, `suffix`) is French. Annotation comments (`body`, `acceptance_criteria`, `suggested_text`, thread replies) are editorial content and may be written in French.
 
@@ -59,10 +59,10 @@ The books in this repository are AI-generated. Human review produces remarks on 
 | Anchor | What ties an annotation to its text: the hunk, an optional position hint, a heading path, `base_sha` |
 | `base_sha` | Default-branch commit at which the anchor was last placed or re-anchored |
 | Batch | Set of annotations sent together to the AI for one rewrite, registered by `start_batch` or `POST /api/v1/batches` (section 11.1) |
-| Access | Cloudflare Access: the only authentication in front of the service. It forwards a signed JWT that the service validates (section 14) |
+| Access | Superseded on 2026-12-14. Human login is oauth2-proxy behind Traefik; machines use API keys (section 14) |
 | Tunnel | Cloudflare Tunnel: the outbound connection through which the service is published; no port is open on the VPS (section 13.3) |
 | MCP | Model Context Protocol. The service exposes an MCP server over Streamable HTTP as the AI channel (section 11.8) |
-| Principal | The validated identity of a request: a human (email) or a machine (service token), mapped to an `actor` (section 14.3) |
+| Principal | The validated identity of a request: a human (proxy login) or a machine (API key), mapped to an `actor` (section 14) |
 | `on_behalf_of` | The human accountable for an action performed by an AI (section 14.3) |
 | Zone | The Markdown extent used to detect a rewrite: for a passage, the enclosing block or blocks; for a section, chapter or book, the identity of that target (heading path, file, book), not its body (section 9.7) |
 | Triage | Human choice, on an unresolved annotation whose passage changed, to keep, modify or resolve it (section 9.7) |
@@ -79,8 +79,8 @@ The books in this repository are AI-generated. Human review produces remarks on 
 | D3 | Annotations do not live in the book repository. | No `<book>/.annotations/`, no `merge=union`, no append-only CI step, no annotation commits, no journal renames. |
 | D4 | Hosting: **single-node k3s on an OVH VPS** (VPS-1 or VPS-2). | No Kubernetes ingress controller, no certificate manager, no public port (sections 13.1 and 13.3). |
 | D5 | **Exposure only through a Cloudflare Tunnel; no open port on the VPS.** | `cloudflared` runs in the cluster and connects outbound. The firewall is deny-all inbound (section 13.3). |
-| D6 | **Cloudflare Access is mandatory in front of everything** and is the only human authentication. | The service validates the Access JWT on every request and never trusts a plain header (section 14). There is no GitHub OAuth and no login page of its own. |
-| D7 | The annotation module only **reads** the books repository. New default-branch commits are announced by a GitHub Action in that repository that calls `POST /api/v1/reconcile` through Access (a service token). | A read-only deploy key is used to fetch on reconcile. There is no poller and no webhook. A lost notification is recovered only by the manual Reconcile now button (section 10). |
+| D6 | **Superseded 2026-12-14.** Human login is oauth2-proxy (GitHub, only `jrcligny`) in front of Traefik. Cloudflare Access is not used. | The app requires `AUTH_MODE=proxy` and `AUTH_ALLOWED_USERS`. `/mcp` and the reconcile Action use `bks_` API keys (section 14). |
+| D7 | The annotation module only **reads** the books repository. New default-branch commits are announced by a GitHub Action in that repository that calls `POST /api/v1/reconcile` with a Bearer API key of role `ci`. | A read-only deploy key remains optional for a private remote. There is no poller and no webhook. A lost notification is recovered only by the manual Reconcile now button (section 10). |
 | D8 | The default branch is the only baseline. | Annotations anchor to default-branch commits. Annotations on pull-request-only text are not supported (section 10.2). |
 | D9 | Humans decide. | Triage, resolution and reopening are human only. The AI proposes a verdict; a human validates it (section 11.6). |
 | D10 | The service never blocks a merge. | A new default-branch commit re-anchors open annotations and fills the triage queue (section 10). |
@@ -91,7 +91,7 @@ The books in this repository are AI-generated. Human review produces remarks on 
 | D15 | Development from an iPad: Safari and GitHub Codespaces. | A devcontainer and a Postgres container; no local cluster (section 13.9). |
 | D16 | **Annotation and translation are separate modules.** | Separate Postgres schemas, events, UI routes and MCP tools. Neither module imports the other. They share only `packages/reader`, `packages/anchoring` and `packages/platform` (section 3.5). |
 | D17 | **Priority: reader, then annotation MVP, then export add-ons, then translation.** | Translation is specified and lives in this repository, but it is not the next thing to build (README, translation DESIGN §16, exports DESIGN §7). |
-| D18 | **Access identity provider is GitHub. The owner is the only allowlisted human.** | Further people and roles can be added later. There is no one-time PIN and no Google IdP (section 14). |
+| D18 | **Superseded 2026-12-14.** GitHub remains the identity provider, through oauth2-proxy rather than Cloudflare Access. The owner is the only allowlisted human. | Further people are extra entries in `AUTH_ALLOWED_USERS`. There is no one-time PIN and no Google IdP (section 14). |
 | D19 | **The reader is implemented in this repository, as `packages/reader`.** | The books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The code still lives in `tools/reader` there until the move is done (section 3.5). |
 | D20 | **Postgres is CloudNativePG on the VPS.** | A single instance, with the Barman plugin on an 8 GB VPS recommended; a 4 GB VPS with a nightly `pg_dump` remains the documented fallback (section 13.5). An OVH managed database is not chosen. |
 | D21 | **Merging a pull request on the books repository never resolves annotations automatically** (2026-12-08). | The owner always validates resolution in book-studio. The triage queue and the verdicts-to-validate view stay the primary validation surface. The AI never marks an annotation resolved. Discussion of the remark lives in the annotation's thread in book-studio, which may link the related pull request (`pr_url` and/or the PR number stored as `pr`). Pull-request review comments are not synced, and the service never writes to GitHub. A reconcile notification may include PR metadata (PR number, merge SHA, `merged_by`) for display only — “PR #N merged” next to the linked annotations and verdicts. It does not change status, and the service never reads pull-request text (sections 8.2, 10.3, 11.6). |
@@ -119,9 +119,9 @@ Why not keep JSONL in the repository (the previous design): the journals needed 
 
 | Component | Role |
 |---|---|
-| Cloudflare Access | Authenticates every request before it reaches the cluster: a human through the identity provider, or a machine through a service token (section 14). |
+| oauth2-proxy and Traefik | Human login. Supersedes the Cloudflare Access row drawn above (2026-12-14, section 14). |
 | `cloudflared` | Deployment in the cluster. Outbound tunnel to Cloudflare; routes the app hostnames to the `annot-app` Service (section 13.3). |
-| `annot-app` | HTTP: reading view and triage UI (reader in app mode), JSON API, the MCP endpoint, export endpoint. Validates the Access JWT. Stateless. |
+| `annot-app` | HTTP: reading view and triage UI (reader in app mode), JSON API, the MCP endpoint, export endpoint. Checks the proxy header or a Bearer API key (section 14). Stateless. |
 | `annot-worker` | Consumes the Postgres job queue: `advance_default` after a reconcile request (the books-repository Action, or Reconcile now). May run in the same image as `annot-app` with another entrypoint. |
 | Postgres | Events, projections, jobs, batches, reconcile state. |
 | Mirror | Bare clone (`git clone --mirror`) used to read Markdown and configuration at a given SHA (section 5.5). A cache, rebuildable. |
@@ -146,7 +146,7 @@ Technology constraints: TypeScript on Node ≥ 22.18, so the service can use the
 
 ### 3.4 API surface
 
-All JSON endpoints are under `/api/v1`. Every route requires a valid Access JWT (section 14.2). Clients send the type-specific fields of an event; **the service sets** `schema_version`, `event_id`, `ts`, `actor` and `on_behalf_of` (from the authenticated principal, section 14.3) and, for service events, `base_sha`. The completed event is validated against the JSON Schema before it is stored.
+All JSON endpoints are under `/api/v1`. Every route except `GET /healthz`, `GET /readyz`, and `/mcp` requires the proxy user header (section 14). `/mcp` requires a Bearer API key of role `mcp`. Clients send the type-specific fields of an event; **the service sets** `schema_version`, `event_id`, `ts`, `actor` and `on_behalf_of` (from the authenticated principal, section 14.3) and, for service events, `base_sha`. The completed event is validated against the JSON Schema before it is stored.
 
 | Method and path | Purpose |
 |---|---|
@@ -160,10 +160,10 @@ All JSON endpoints are under `/api/v1`. Every route requires a valid Access JWT 
 | `GET /api/v1/annotations/{id}` | Projection and events of one annotation |
 | `POST /api/v1/batches` | Build or register a batch (section 11.1) |
 | `GET /api/v1/export.jsonl?…` | Export (section 15.1) |
-| `POST /api/v1/reconcile` | Fetch the default-branch tip and run `advance_default` if it has moved (section 10.4). Called by the books-repository Action (service token `gh-notify`) or by the Reconcile now button. The Action may include optional PR metadata (`pr`, `pr_url`, `merge_sha`, `merged_by`) for display only; it never changes annotation status (section 10.3, D21) |
+| `POST /api/v1/reconcile` | Fetch the default-branch tip and run `advance_default` if it has moved (section 10.4). Called by the books-repository Action (Bearer API key, role `ci`) or by the Reconcile now button. The Action may include optional PR metadata (`pr`, `pr_url`, `merge_sha`, `merged_by`) for display only; it never changes annotation status (section 10.3, D21) |
 | `GET /verdicts` | Queue of AI verdicts awaiting a human decision (section 11.6) |
 | `POST /mcp` (and `GET /mcp`) | MCP server, Streamable HTTP (section 11.8) |
-| `GET /healthz`, `GET /readyz`, `GET /metrics` | Operations (section 13.7). Reachable from inside the cluster only; not published through the Tunnel |
+| `GET /healthz`, `GET /readyz` | Liveness and readiness. Unauthenticated (section 14). `GET /metrics` requires the proxy header |
 
 ### 3.5 Repositories, GitOps and the reader package
 
@@ -251,7 +251,7 @@ These tables live in a Postgres schema named **`annotation`**. The translation m
 | `batches` | AI batches: id, annotations, state, principal, PR (section 11) | Updated |
 | `merged_pull_requests` | Display metadata from a reconcile notification: PR number (`pr`), `pr_url`, `merge_sha`, `merged_by` (section 10.3). Not an annotation event. Never changes `status` | Upserted when a reconcile call carries it |
 
-There is no `users`, `sessions`, `api_tokens` or `webhook_deliveries` table: authentication is Cloudflare Access, the mapping from an Access identity to an actor is configuration (section 14.3), and there is no webhook.
+There is no `users`, `sessions` or `webhook_deliveries` table. Human identity is the proxy header checked against `AUTH_ALLOWED_USERS` (section 14). Machine credentials are rows in `annotation.api_keys` (hash only). There is no webhook.
 
 ### 4.2 The events table
 
@@ -324,7 +324,7 @@ Rules:
 
 `resolution_recorded` does not exist: the SHA is written once, when the resolution happens on the default branch (section 8.2).
 
-The schema enforces who may write what: `triaged`, `resolved`, `reopened` and `recategorized` need `actor.kind = human`; `reanchored` needs `service` or `human`; `on_behalf_of` is required exactly when the actor is an `ai` (verdicts, comments, batch status changes, and, in v2, `created`), so a service token with no human identity in its JWT is still attributable (section 14.3).
+The schema enforces who may write what: `triaged`, `resolved`, `reopened` and `recategorized` need `actor.kind = human`; `reanchored` needs `service` or `human`; `on_behalf_of` is required exactly when the actor is an `ai` (verdicts, comments, batch status changes, and, in v2, `created`), so an MCP API key, which has no human email of its own, is still attributable (section 14.2).
 
 ### 4.4 Projections
 
@@ -882,11 +882,11 @@ When the results of the batch carry the `replace` text of its edits (section 11.
 
 ### 10.1 How the service talks to GitHub
 
-The annotation module only **reads** the books repository. It never writes commits, never posts a check run in this version (a later option, section 10.7) and is never called by a GitHub webhook: Cloudflare Access sits in front of every route. A GitHub Actions runner in the books repository can call the service, because it presents an Access service token (section 10.3). The service **fetches** with a read-only deploy key when it reconciles, and at no other time.
+The annotation module only **reads** the books repository. It never writes commits, never posts a check run in this version (a later option, section 10.7) and is never called by a GitHub webhook. A GitHub Actions runner in the books repository calls `POST /api/v1/reconcile` with `Authorization: Bearer` and an API key of role `ci` (section 10.3). The service **fetches** with a read-only deploy key when it reconciles, and at no other time.
 
 **Decision: a read-only deploy key on the books repository.**
 
-What the service needs from GitHub is: the tip of the default branch, the commits since the last processed tip, their messages (trailers) and diffs, and the Markdown and configuration files at a given SHA. All of that is in a git clone. The service does not need pull request metadata, collaborator lists, check runs or user identity: human sign-in is Cloudflare Access (section 14), not GitHub OAuth.
+What the service needs from GitHub is: the tip of the default branch, the commits since the last processed tip, their messages (trailers) and diffs, and the Markdown and configuration files at a given SHA. All of that is in a git clone. The service does not need pull request metadata, collaborator lists, check runs or user identity: human sign-in is oauth2-proxy in front of Traefik (section 14), not an in-app GitHub OAuth flow.
 
 | Credential | Scope | What it can do | Cost | Verdict |
 |---|---|---|---|---|
@@ -909,15 +909,15 @@ Details:
 
 ### 10.3 Detecting new commits: a GitHub Action notifier
 
-**Decision: a GitHub Action in `jrcligny/ai-generated-books`, on push to the default branch, calls `POST /api/v1/reconcile` through Cloudflare Access, with a service token.** There is **no polling**, not even as a fallback, and no GitHub webhook. The Action is the only automatic trigger. The only safeguard for a lost or failed notification is the manual **Reconcile now** button in the UI (below). There is no start-up resync, and the Action is not required to retry.
+**Decision (updated 2026-12-14): a GitHub Action in `jrcligny/ai-generated-books`, on push to the default branch, calls `POST /api/v1/reconcile` with `Authorization: Bearer` and an API key of role `ci`.** There is **no polling**, not even as a fallback, and no GitHub webhook. The Action is the only automatic trigger. The only safeguard for a lost or failed notification is the manual **Reconcile now** button in the UI (below). There is no start-up resync, and the Action is not required to retry. This replaces the earlier Cloudflare Access service-token headers.
 
 ```text
 on push to the default branch of ai-generated-books (GitHub Action):
   POST /api/v1/reconcile
-    headers: CF-Access-Client-Id, CF-Access-Client-Secret   # service token "gh-notify"
+    headers: Authorization: Bearer <api key of role ci>
   the service:
-    git fetch --prune origin                                # read-only deploy key
-    enqueue advance_default                                 # section 10.4
+    git fetch, then hard-reset the local default branch to that tip
+    advance_default                                          # section 10.4
 ```
 
 The token maps to a principal with the single permission `reconcile` (section 14.5). The service never uses the request body to choose which commit to process: `advance_default` always reads the tip itself with the read-only deploy key. A duplicate or late call is a no-op when the tip has already been processed (section 4.7).
@@ -948,7 +948,7 @@ It does not include the pull-request body, the diff, or review comments. The ser
 
 An empty body, or `{}`, is still valid.
 
-**The workflow file is copied into `ai-generated-books` by the owner**, by hand. The token that pushes documentation or book changes has no `workflow` scope, so this repository does not install the file (section 17, former question 19). The workflow lives under `.github/workflows/` in the books repository once copied; a copy of the text is kept here as documentation, not as something CI applies. Secrets there: the Access service token id and secret for `gh-notify`. This specification does not add or edit files in `ai-generated-books`.
+**The workflow file is copied into `ai-generated-books` by the owner**, by hand. The token that pushes documentation or book changes has no `workflow` scope, so this repository does not install the file (section 17, former question 19). The workflow lives under `.github/workflows/` in the books repository once copied; a copy of the text is kept here as documentation, not as something CI applies. Secrets there: `ANNOT_URL` and `ANNOT_TOKEN` (the `ci` API key). This specification does not add or edit files in `ai-generated-books`. The file that is copied is `deploy/workflows/notify-annot.yml`.
 
 Outline of the workflow the owner copies:
 
@@ -967,9 +967,8 @@ jobs:
     steps:
       - name: Reconcile
         env:
-          ANNOT_RECONCILE_URL: ${{ secrets.ANNOT_RECONCILE_URL }}   # https://annot.example.org/api/v1/reconcile
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          ANNOT_URL: ${{ secrets.ANNOT_URL }}   # https://book-studio.jrc-solutions.ovh
+          ANNOT_TOKEN: ${{ secrets.ANNOT_TOKEN }}   # ci API key, shown once
           GH_TOKEN: ${{ github.token }}
         run: |
           # Optional display metadata only. gh api lists pull requests associated
@@ -982,9 +981,8 @@ jobs:
           if [ "$PR_JSON" != "[]" ]; then
             BODY=$(jq -n --argjson prs "$PR_JSON" '{pull_requests: $prs}' || echo '{}')
           fi
-          curl -fsS -X POST "$ANNOT_RECONCILE_URL" \
-            -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
-            -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+          curl -fsS -X POST "$ANNOT_URL/api/v1/reconcile" \
+            -H "authorization: Bearer ${ANNOT_TOKEN}" \
             -H "Content-Type: application/json" \
             -d "$BODY"
 ```
@@ -1180,19 +1178,9 @@ The guard tests category ids, not labels, which is why these three ids cannot be
 
 The service exposes its data and its AI operations to Grok as an **MCP server**. MCP is the AI channel: Grok reads open annotations, records verdicts (optionally with a proposed resolution SHA) and comments. It does not resolve, triage or reopen. The MCP tools are thin wrappers over the same functions as `/api/v1` (same validation, same authorization, same `append_event`, section 4.5); there is no second write path.
 
-**Transport.** MCP over **Streamable HTTP**: one endpoint, `POST /mcp` for JSON-RPC messages (`GET /mcp` may answer `405` if the server does not offer a server-initiated stream). The server runs **stateless**: it does not issue an `Mcp-Session-Id`, every request is self-contained, so any replica or restart is fine. It uses the official TypeScript SDK and negotiates the protocol version. It validates the `Origin` header when one is present, in addition to Access. It is published on its **own hostname** (for example `mcp-annot.example.org`) that is its own Access application with its own AUD tag, so a token valid for the MCP application is never valid for the UI/API application and the other way round (section 14.1). Every tool declares an `inputSchema`, an `outputSchema` and annotations (`readOnlyHint`, `idempotentHint`); the result carries `structuredContent` and a text rendering of the same JSON for clients that ignore structured content. A failure is a tool result with `isError: true` and `{code, message}`.
+**Transport.** MCP over **Streamable HTTP**: one endpoint, `POST /mcp` for JSON-RPC messages (`GET /mcp` answers `405`; the server does not offer a server-initiated stream). The server runs **stateless**: it does not issue an `Mcp-Session-Id`, every request is self-contained, so any replica or restart is fine. It uses the official TypeScript SDK and negotiates the protocol version. It validates the `Origin` header when one is present. It is the same host as the UI (`https://book-studio.jrc-solutions.ovh/mcp`). Traefik leaves `/mcp` off forward-auth; the app still requires a Bearer API key (section 14.2). Every tool declares an `inputSchema`, an `outputSchema` and annotations (`readOnlyHint`, `idempotentHint`); the result carries `structuredContent` and a text rendering of the same JSON for clients that ignore structured content. A failure is a tool result with `isError: true` and `{code, message}`.
 
-**Authentication.** Cloudflare Access protects the MCP hostname. Two mechanisms exist in Cloudflare's documentation:
-
-| Mechanism | How the client authenticates | Identity the service sees | Fit for Grok |
-|---|---|---|---|
-| **Service token** (default; to be tested at first deployment) | Two headers on every request, `CF-Access-Client-Id` and `CF-Access-Client-Secret`, matched by a *Service Auth* policy ([Service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)) | A machine: the JWT has `common_name` = the token's client id and an empty `sub`, no email ([Application token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/)) | xAI's Remote MCP tool takes `server_url` (Streamable HTTP or SSE), an `authorization` value sent as the `Authorization` header and arbitrary extra `headers` ([Remote MCP tools](https://docs.grok.com/developers/tools/remote-mcp)), so two custom headers are supported **on paper**. This is what the first deployment uses. The choice is confirmed or revised only after that test |
-| **Access Managed OAuth** | The client runs an OAuth 2.0 authorization-code flow against Access, which then acts as the authorization server for the MCP application (a `401` with `WWW-Authenticate` starts discovery) ([Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)) | The signed-in human (email and `sub` in the JWT) | The Remote MCP tool documentation lists a static token and headers only, no interactive OAuth flow; **probably not usable by Grok**, usable by other MCP clients that implement OAuth |
-
-Either way the origin **validates the JWT** (section 14.2): Access forwards it in `Cf-Access-Jwt-Assertion`, and checking that the header exists is not enough. **Decision:** first deployment uses the Access service token. The test against a real Grok session (and every Grok surface the owner uses, since a consumer connector may differ from the API) decides whether that is enough. A small header-translating gateway remains a **contingency only**, not something to build up front. Practical consequences of the service-token default:
-
-- The secret travels through the MCP client's configuration and, for a hosted client, through its provider's servers (the request headers are forwarded). So the token is **dedicated** to this application, limited by its policy to the MCP hostname, given a finite lifetime and rotated (section 14.4), and the principal's role is the minimum needed (section 14.5). On Grok's side, `allowed_tools` can further narrow the tool list, but it is the service's authorization that counts, not the client's.
-- A service token has no human identity, so the **owner mapping** (the `on_behalf_of` human) comes from the service's principal configuration, not from the token (section 14.3).
+**Authentication (2026-12-14, replaces Cloudflare Access).** `POST /mcp` requires `Authorization: Bearer` and an API key of role `mcp`, created on `/keys` and shown once. A missing, invalid, or revoked key is `401`. A `ci` key is `403` on this route. The key is an AI writer; `on_behalf_of` is the first login in `AUTH_ALLOWED_USERS` (section 14.2). Grok's Remote MCP client sends that value as the `Authorization` header. There is no JWT and no `Cf-Access-Jwt-Assertion` check.
 
 **Initial tool set.** All tool names are `snake_case`; `request_id` (optional, 1 to 64 characters) makes a write idempotent (section 4.7); `expected_seq` is the optimistic check of section 4.5 (`409` becomes the error `conflict`).
 
@@ -1557,6 +1545,8 @@ This data serves to evaluate the generation and rewrite prompts, and the judge i
 
 ## 13. Deployment on k3s
 
+**Earlier design record.** This section describes the k3s and Cloudflare Tunnel plan. It is not what the repository deploys. The 2026-12-14 decision in section 14 replaces Cloudflare Access, and the running service is the Coolify image in [docs/deploy/COOLIFY.md](../deploy/COOLIFY.md).
+
 The owner works daily with Docker, Kubernetes, Terraform and Helm; the deployment is expressed in those terms. Everything here is an outline to implement, not a finished chart. The chart, the Flux manifests, the Terraform of this stack and the service code will be added to this repository (section 3.5).
 
 The stack, as chosen by the owner:
@@ -1920,112 +1910,57 @@ Rules of the workflow:
 
 ## 14. Authentication and identity
 
-There is **one** way in: Cloudflare Access. It authenticates humans (through an identity provider) and machines (through service tokens) before a request reaches the tunnel. The service trusts nothing it has not verified itself: it validates the Access JWT on every request. There is no GitHub OAuth, no password, no session table and no login page in the service.
+**Decision (2026-12-14).** This section replaces Cloudflare Access. The domain is not proxied by Cloudflare. Human login happens outside the app. Machine access uses API keys stored in Postgres. The k3s and tunnel text in section 13 is the earlier design record; the deployment that this repository builds is [docs/deploy/COOLIFY.md](../deploy/COOLIFY.md).
 
-### 14.1 Cloudflare Access in front of everything
+There is no login page and no session table in the service. `AUTH_MODE=dev` still exists for local development and tests, and the process **refuses to start** when `NODE_ENV=production` unless `AUTH_MODE=proxy` and `AUTH_ALLOWED_USERS` is set.
 
-- **Applications.** `annot-ui` for the UI and the API, `annot-mcp` for the MCP endpoint, and `annot-ci` for the books-repository Action (section 13.3). Each has its own policy and its own **AUD tag**, so a token issued for one application is not valid for another.
-- **Humans.** The identity provider is **GitHub**. An *Allow* policy for the owner's GitHub identity only (a single allowlisted account; further people and roles can be added later). After authentication Access sets its own session cookie on the hostname and sends the application token to the origin as the `Cf-Access-Jwt-Assertion` request header.
-- **Machines.** *Service Auth* policies for service tokens (section 14.4). A service token has no human identity.
-- **Defense in depth.** The service additionally keeps its own allowlist of identities (section 14.3). A mistake in an Access policy (a widened *Allow*) therefore does not let anyone in: an authenticated but unknown identity gets `403`.
-- **CSRF.** The browser sends Access's session cookie automatically, so a state-changing request is accepted only if its `Origin` (or `Sec-Fetch-Site`) says same-origin **and** it carries a custom header (`X-Annot-Request: 1`) that a cross-site form cannot set. Pure API clients that authenticate with service-token headers are not affected.
-- **CLI.** `annot` authenticates as the owner through `cloudflared access login` for the UI/API hostname (to verify at implementation: the CLI then sends the application token in the header Access accepts for command-line clients), or with a personal service token for scripts.
-- **No bypass.** No path is exempt from Access. The books-repository Action authenticates with a service token on the `annot-ci` application (section 10.3).
+### 14.1 Humans: oauth2-proxy and Traefik
 
-### 14.2 Validating the Access JWT
+oauth2-proxy on the VPS (`auth.jrc-solutions.ovh`) logs the owner in with GitHub and restricts the account to `jrcligny`. Its cookie is scoped to `.jrc-solutions.ovh`. Traefik forward-auth sits in front of `book-studio.jrc-solutions.ovh`. Traefik copies `X-Auth-Request-User` and `X-Auth-Request-Email` onto the upstream request and overwrites any client-supplied values. The app is reachable only through that proxy: the container port is not published on the host.
 
-Every request is rejected with `401` unless this succeeds. Checking that the header exists is **not** validation, and a tunnel alone does not validate anything ([Application token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/), [Validate JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)).
+The app reads the GitHub login from `AUTH_PROXY_USER_HEADER` (default `X-Auth-Request-User`) and allows it only when it is listed in `AUTH_ALLOWED_USERS` (comma-separated; production value `jrcligny`). A missing header is `401`. A header that is present but not allowlisted is `403`. The email header is recorded as the audit principal when Traefik sends it. The actor id is the login.
 
-1. Read `Cf-Access-Jwt-Assertion`. Never use the `CF_Authorization` cookie as an alternative, and never read an identity from a plain header such as an email header: a header that Access did not sign proves nothing.
-2. Decode the header. `alg` must be `RS256` (reject `none` and every HMAC algorithm). `kid` must be a key in the team's JWKS, fetched from `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`.
-3. **JWKS cache.** Cache the key set (for instance one hour). On an unknown `kid`, refetch once, at most once per minute, then fail. Cloudflare rotates the signing key every six weeks and keeps the previous key valid for seven days, so every key in the set is acceptable.
-4. Verify the signature, then the claims: `iss` equals `https://<team>.cloudflareaccess.com` exactly; `aud` contains the AUD tag expected **for the route** (below); `exp` and `nbf` hold, with at most 60 seconds of clock skew; `type` is `app` (an `org` token is refused).
-5. **Classify the principal** from the claims, not from anything else: with `email` and a non-empty `sub`, it is a **human** (identity-based authentication); with `common_name` and an empty `sub`, it is a **service token** whose client id is `common_name`; anything else is refused.
-6. **Route classes.** The hostname decides which AUD is expected: `annot.example.org` expects the UI audience, `mcp-annot.example.org` the MCP audience, and `/api/v1/reconcile` also accepts the CI audience (service token `gh-notify` only). A token whose `aud` belongs to another application is `401` even if the signature is valid. The `Host` header must match a known hostname.
-7. Libraries: a maintained JOSE library (for example `jose`, with a remote JWKS and cooldown) rather than hand-written code. Unit tests use a generated key pair and must show each rejection: missing header, bad signature, `alg: none`, wrong `iss`, wrong `aud`, expired, not yet valid, `org` token, unknown `kid`.
-8. `cloudflared` also validates the token (**Protect with Access**, section 13.3). That is a second check, not a replacement.
+Every route requires that header except `GET /healthz`, `GET /readyz`, and `/mcp`. That includes the UI and `/api/v1/*`. The app checks the header itself. Traefik is not a substitute for the check.
 
-A failure returns `401 {code}` and increments a metric. Logs carry the failure reason, `kid` and `aud`, never the token.
+`POST /api/v1/reconcile` accepts either the proxy header (the reviewer, Reconcile now) or a Bearer API key of role `ci` (the books-repository Action).
 
-### 14.3 From identity to actor: a configuration allowlist
+### 14.2 Machines: API keys
 
-The service sets `actor` and `on_behalf_of` from the validated principal and **ignores** any `actor` or `on_behalf_of` sent by a client. There is no user table: the mapping is configuration (a ConfigMap in the service repository, applied by Flux, section 13.2), so a change is a reviewed commit.
+`/mcp` does not use the proxy header. It requires `Authorization: Bearer <key>` with a key of role `mcp`. A key of role `ci` is `403` on `/mcp` and is the only machine credential accepted by reconcile.
 
-```yaml
-# annot-principals (ConfigMap, not a secret)
-humans:                                  # keyed by the email in the Access JWT (lower-case)
-  - email: owner@example.org
-    actor: { kind: human, id: jrcligny } # id = GitHub login, as in the events
-    role: reviewer                       # reviewer | viewer
-    mcp_role: ai-writer                  # role of this person's own MCP sessions, if any (below)
-service_tokens:                          # keyed by the client id, the JWT's common_name
-  - client_id: "<id>.access"
-    name: grok-writer
-    role: ai-writer                      # ai-reader | ai-judge | ai-writer | notifier
-    on_behalf_of: jrcligny               # the human accountable for this token
-    model: "<model id recorded in actor.model>"
-  - client_id: "<id>.access"
-    name: grok-judge
-    role: ai-judge
-    on_behalf_of: jrcligny
-    model: "<model id>"
-  - client_id: "<id>.access"
-    name: gh-notify
-    role: notifier
-```
+A reviewer creates and revokes keys on `/keys` (behind the proxy). The UI asks for a name and a role (`mcp` or `ci`). The secret is shown **once**. Its form is `bks_` plus at least 32 random bytes encoded as base64url. Postgres stores the SHA-256 hash, the readable prefix (`bks_` and eight characters), the name, the role, `created_at`, `last_used_at`, and `revoked_at` (`annotation.api_keys`). Comparison of the hash is constant-time. A missing, unknown, or revoked key is `401`. A successful use sets `last_used_at`.
 
-| Principal | `actor` | `on_behalf_of` | `events.principal` |
+An `mcp` key is an AI writer whose `on_behalf_of` is the first login in `AUTH_ALLOWED_USERS`. A `ci` key is the notifier: it may reconcile and may not read annotations. The audit principal stored on events is `api-key:<prefix>`, never the secret.
+
+### 14.3 Allowlist and development
+
+| Mode | When | Identity |
+|---|---|---|
+| `proxy` | Production, and any process that sets it | Proxy header against `AUTH_ALLOWED_USERS`, or a Bearer key on `/mcp` and reconcile |
+| `dev` | `NODE_ENV` is not `production` | Fixed identity. `X-Annot-Dev-Role` selects the role (default `reviewer`, `ai-writer` on `/mcp`) |
+
+`AUTH_MODE=dev` in production is a startup error, not a request error. An unset `AUTH_MODE` does not fall back to `dev` when `NODE_ENV=production`.
+
+Human state-changing requests still require `X-Annot-Request: 1`. When `Origin` is present, its host must match `Host` or the request URL host. Machine clients (API keys) are not subject to that header.
+
+### 14.4 Authorization matrix
+
+| Operation | Human `reviewer` | `ai-writer` (mcp key) | `notifier` (ci key) |
 |---|---|---|---|
-| Human on the UI/API hostname | `{kind: human, id: <actor id>}` | absent | the email |
-| Service token on the MCP hostname | `{kind: ai, id: <name>, model: <model>}` | `{kind: human, id: <on_behalf_of>}` from the entry | `service-token:<client id>` |
-| A human on the **MCP** hostname (Managed OAuth: Grok or another client acting for the person) | `{kind: ai, id: mcp:<person's actor id>, model: <configured or "unknown">}` | `{kind: human, id: <person's actor id>}` | the email |
-| The service itself (workers) | `{kind: service, id: annotation-service}` | absent | none |
-| `gh-notify` | no event: it can only start `advance_default` | | |
+| Read annotations, the UI | ✓ | ✓ | ✗ |
+| Export | ✓ | ✓ | ✗ |
+| Create, resolve, triage, reopen, recategorise | ✓ | ✗ | ✗ |
+| Comment, verdict, start a batch | ✓ (all of these) | ✓ | ✗ |
+| Reconcile | ✓ | ✗ | ✓ |
+| Create or revoke API keys | ✓ | ✗ | ✗ |
 
-Rules:
+Roles `viewer`, `ai-reader`, and `ai-judge` remain in the dev switch and in the code paths from the earlier matrix. Production keys issued by the UI are `mcp` or `ci` only.
 
-- **Everything that arrives on the MCP hostname is an AI action**, even when a human authenticated, because a person using a browser has the UI hostname. The human's email then becomes `on_behalf_of`.
-- `on_behalf_of` is **required on every event whose actor is an AI** and **forbidden otherwise** (the schema enforces it).
-- The service token is not tied to a person by Cloudflare. "Whose token it is" is the `on_behalf_of` entry of the configuration. It must name a person present in `humans`.
-- The key is the **email**, not `sub`: `sub` changes if the person is removed and re-added to the Cloudflare organization. The `sub` is kept in logs for audit only.
-- An identity that validates but is not in the allowlist gets `403`. A role that does not allow the operation gets `403`.
+### 14.5 What the app trusts
 
-### 14.4 Machine principals: service tokens for MCP and CI
+The proxy headers are trustworthy only because Traefik overwrites them and nothing else can reach the process. A client that talks to the container directly can forge `X-Auth-Request-User`. Coolify must not publish port 3000 on the public interface.
 
-- One service token **per role** (`grok-writer`, `grok-judge`, `grok-reader`, `gh-notify`): a leaked token reveals only its role. Policies attach each token to its own application: the CI token is not valid on the MCP application, the MCP tokens are not valid on the UI application.
-- Tokens are created with a **finite duration** and rotated before expiry. Cloudflare can send an *Expiring Access Service Token* notification and warns when a secret-scanning partner reports a leaked token; both are enabled. A leaked token is **disabled** in Cloudflare (revoking sessions alone does not prevent new ones while the token is valid; [Service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)). If a rotation changes the client id, the allowlist entry is updated in the same commit.
-- Secrets: the client id and secret belong to the client (Grok's MCP configuration; the GitHub repository secrets of the notifier), not to the cluster.
-- For a hosted MCP client the secret passes through the provider's infrastructure: use a dedicated token, the lowest role that works (`ai-reader` is enough to try the server), and a short duration.
-- Per-principal limits in the app: requests per minute, and write-tool calls per hour.
-
-### 14.5 Authorization matrix
-
-| Operation | Human `reviewer` | Human `viewer` | `ai-reader` | `ai-judge` | `ai-writer` | `notifier` | Service |
-|---|---|---|---|---|---|---|---|
-| Read annotations, passages, view | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ |
-| Export (`export.jsonl`, `export_jsonl`) | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ |
-| `created` | ✓ | ✗ | ✗ | ✗ | ✓ in **v2** (`create_annotation` only; not in the MVP) | ✗ | ✗ |
-| `commented`, with or without `verdict` | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✓ (scope-guard notes) |
-| `status_changed` | ✓ | ✗ | ✗ | ✗ | ✓ (through `start_batch` only) | ✗ | ✓ (batch start) |
-| `resolved` | ✓ (any type, any default-branch SHA) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| `reopened` | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| `triaged` | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| `recategorized` | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| `reanchored` | ✓ (`manual`) | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
-| Build a batch | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✓ |
-| Run reconcile | ✓ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
-
-### 14.6 Hardening
-
-- **No public listener.** The VPS has no open port; the only way in is the tunnel, and both `cloudflared` and the app validate the Access JWT. The `Host` header must match a known hostname; `X-Forwarded-*` headers are not used for any decision.
-- **No webhook endpoint** in the default configuration, hence no HMAC secret and no signature code path to attack. The optional one of section 10.7 B is isolated in its own Deployment.
-- Rate limits: Cloudflare rules on the hostnames, and per-principal limits in the app (the AI write paths especially).
-- **The AI side is untrusted input.** Annotation bodies, quotes and book text reach the model through MCP and can contain instructions. Tool results are data, the prompt says so (section 11.2), the server enforces permissions regardless of what the model asks, and the model never holds a credential that outranks its role. The write tools validate every argument and re-check state in the transaction.
-- No user-supplied URL is ever fetched (no SSRF surface): the only outbound targets are `github.com` (git over SSH), the team domain (JWKS), and the object storage.
-- Chapter HTML comes from `render()` of repository Markdown. In app mode the renderer must not emit raw HTML from Markdown, and a Content-Security-Policy applies (section 16.3). The `html` format of `get_passage` is sanitized the same way.
-- NetworkPolicies: only `cloudflared` reaches `annot-app`; the app and worker may reach Postgres, GitHub, the team domain and object storage; nothing else reaches Postgres.
-- Logs never contain tokens, JWTs, client secrets or private keys. The email in `events.principal` is not exported and not returned by MCP.
-- If Cloudflare Access or the tunnel is unavailable, the service is **unreachable**, and that is acceptable. Reconcile requests from the Action also fail until the tunnel is back; recovery is Reconcile now (section 10.5). No emergency bypass is provided.
+Logs and exports never contain the API key, the hash, or the audit principal. `/healthz` and `/readyz` stay unauthenticated so the platform probe can call them. They return no annotation data.
 
 ## 15. Backups, export and archive
 
@@ -2086,7 +2021,7 @@ All of the following is built in this repository (`jrcligny/book-studio`, sectio
 
 | Piece | Content |
 |---|---|
-| Service (`annot-app`, `annot-worker`) | API, reconcile job queue, write path (section 4.5), re-anchoring library (section 9), advance (section 10), Access JWT validation and principal mapping (section 14), export and import. Depends on the published reader package (reader SPEC §14) |
+| Service (`annot-app`, `annot-worker`) | API, reconcile job queue, write path (section 4.5), re-anchoring library (section 9), advance (section 10), proxy-header check, API keys, and principal mapping (section 14), export and import. Depends on the published reader package (reader SPEC §14) |
 | MCP server | Streamable HTTP endpoint and the tools of section 11.8. Built with the official MCP TypeScript SDK, in the same process as `annot-app` |
 | Re-anchoring library | Pure functions `reanchor(oldText, newText, anchor, options)`, usable by the service and by tests. Libraries: diff-match-patch, a ULID implementation, a JSON Schema draft 2020-12 validator. Lives in the service repository, not in `tools/reader` |
 | Reader app mode | Capture form, highlights, triage queue, `ref` handling (reader SPEC §12). Islands may be built in the service, on top of the package; the library contract does not include the UI |
@@ -2097,7 +2032,7 @@ CLI, as a client of the API:
 
 | Command | Effect |
 |---|---|
-| `annot login` | Signs in through Cloudflare Access (section 14.1) |
+| `annot login` | No in-app login. The browser session is oauth2-proxy (section 14.1) |
 | `annot add` | Creates an annotation from a selection (file, positions); the service computes quote, context, `heading_path`, `base_sha` |
 | `annot comment`, `annot resolve`, `annot reopen`, `annot recategorize` | The matching event |
 | `annot list` | The projection, filterable by book, chapter, category, status, triage |
@@ -2126,13 +2061,13 @@ The reader specification is [`../reader/SPEC.md`](../reader/SPEC.md) (§12, §13
 
 The items that were open in the previous revision are recorded here and applied in the body of this specification. Nothing in this section remains to be answered for the annotation module.
 
-1. **Grok MCP authentication.** First deployment uses the Access service token (`CF-Access-Client-Id` / `CF-Access-Client-Secret` headers). A real Grok session (and every Grok surface the owner uses) is the test that confirms or revises that choice. A header-translating gateway is a contingency only, not built up front (section 11.8).
-2. **Merge detection.** A GitHub Action in `ai-generated-books`, on push to the default branch, calls `POST /api/v1/reconcile` through Access (service token `gh-notify`). **No polling at all**, not even as a fallback. The only safeguard for a lost notification is the manual **Reconcile now** button, which fetches the default-branch head on demand and shows it next to the last processed SHA. No start-up resync, and no Action retry is required (section 10).
+1. **Grok MCP authentication. Superseded 2026-12-14.** `POST /mcp` uses `Authorization: Bearer` and an API key of role `mcp` created on `/keys`. Cloudflare Access is not used (section 14.2).
+2. **Merge detection.** A GitHub Action in `ai-generated-books`, on push to the default branch, calls `POST /api/v1/reconcile` with a Bearer API key of role `ci` (`ANNOT_TOKEN`). **No polling at all**, not even as a fallback. The only safeguard for a lost notification is the manual **Reconcile now** button, which fetches the default-branch head on demand and shows it next to the last processed SHA. No start-up resync, and no Action retry is required (section 10).
 3. **Postgres.** CloudNativePG on the VPS (section 13.5, decision D20).
 4. **GitHub credential.** A read-only deploy key on the books repository, used to fetch on reconcile (section 10.1).
 5. **Image updates.** Flux image automation (`ImageRepository`, `ImagePolicy`, `ImageUpdateAutomation`) with a write deploy key scoped to `jrcligny/book-studio`. One repository (section 3.5, decision D14).
 6. **Break-glass.** Cloudflare's browser-rendered SSH terminal; the OVH console as last resort (section 13.3).
-7. **Identity provider and people.** Access uses GitHub as the identity provider. The owner is the only allowlisted human; further people and roles can be added later (section 14, decision D18).
+7. **Identity provider and people. Superseded 2026-12-14.** Humans sign in with GitHub through oauth2-proxy. The owner (`jrcligny`) is the only allowlisted login; further people are extra entries in `AUTH_ALLOWED_USERS` (section 14). Cloudflare Access is not used.
 8. **`create_annotation` via MCP** is a **v2** tool, not in the MVP. Those annotations are flagged as AI-created (`actor.kind` is `ai`, with `on_behalf_of`) (sections 6.5 and 11.8).
 9. **Process model.** Astro SSR and the API run in one service (`annot-app` in `modules/annotation`).
 10. **No annotations on pull-request-only text.** Section 10.2. Section 10.7 stays a possible later shape, not a plan.
@@ -2149,12 +2084,12 @@ The items that were open in the previous revision are recorded here and applied 
 
 Recorded on 2026-12-08:
 
-21. **A merge never resolves annotations** (decision D21). Merging a pull request on the books repository never resolves annotations automatically. The owner always validates resolution in book-studio; the triage queue and the verdicts-to-validate view stay the primary validation surface; the AI never marks an annotation resolved. Annotation discussion lives in the annotation's thread, which may link the related pull request with optional `pr_url` and/or PR number (`pr`) on a verdict (`record_verdict`) and on a human comment. Pull-request review comments are not synced, and the service never writes to GitHub. The existing merge Action that calls `POST /api/v1/reconcile` (through Access, no polling, manual Reconcile now) may include PR metadata — PR number, merge SHA, `merged_by` — taken from the Action's `GITHUB_TOKEN` context, only so the queue can show “PR #N merged” next to the linked annotations and verdicts. That metadata does not change annotation status. The service still never reads pull-request text (sections 8.2, 10.3, 11.6).
+21. **A merge never resolves annotations** (decision D21). Merging a pull request on the books repository never resolves annotations automatically. The owner always validates resolution in book-studio; the triage queue and the verdicts-to-validate view stay the primary validation surface; the AI never marks an annotation resolved. Annotation discussion lives in the annotation's thread, which may link the related pull request with optional `pr_url` and/or PR number (`pr`) on a verdict (`record_verdict`) and on a human comment. Pull-request review comments are not synced, and the service never writes to GitHub. The existing merge Action that calls `POST /api/v1/reconcile` (Bearer API key of role `ci`, no polling, manual Reconcile now) may include PR metadata — PR number, merge SHA, `merged_by` — taken from the Action's `GITHUB_TOKEN` context, only so the queue can show “PR #N merged” next to the linked annotations and verdicts. That metadata does not change annotation status. The service still never reads pull-request text (sections 8.2, 10.3, 11.6).
 
 
-Resolved earlier, and still in force: GitHub OAuth, the collaborator check and a GitHub App for the annotation module (replaced by Cloudflare Access, a configuration allowlist and a read-only deploy key); Traefik, cert-manager for ingress, Let's Encrypt and ports 80 and 443 (replaced by a Cloudflare Tunnel with a deny-all firewall); webhooks as the trigger (now a GitHub Action through Access, not a poller and not a webhook); JSONL as the AI's input (replaced by MCP); where the stack runs (OVH VPS with single-node k3s, CloudNativePG on the VPS); one repository for the app, chart and Flux manifests; SOPS and age for secrets; the DNS zone of an existing OVH domain moves to Cloudflare (section 13.3); both VPS sizes stay in the spec, with 8 GB and full CloudNativePG backups recommended and 4 GB plus a nightly `pg_dump` as the fallback (section 13.5); an AI never resolves, triages or reopens — it only proposes a verdict, optionally with a SHA, and a human validates it (section 11.6); this repository is `jrcligny/book-studio` (packages, an annotation module, export add-ons, and a later translation module) and owns the specifications, the event schema and, by decision, the reader code in `packages/reader`; question 21 (manual translation) is a sibling module in this repository, `modules/translation`, specified in [`docs/translation/DESIGN.md`](../translation/DESIGN.md), built after the reader, the annotation MVP and the export add-ons; annotations on translated files use a file path and do not couple the two modules (section 3.6).
+The clauses below that name Cloudflare Access, a Cloudflare Tunnel, or a DNS move to Cloudflare were replaced on 2026-12-14 (section 14 and [docs/deploy/COOLIFY.md](../deploy/COOLIFY.md)). What remains in force from that earlier list: GitHub OAuth, the collaborator check and a GitHub App for the annotation module (replaced by oauth2-proxy, `AUTH_ALLOWED_USERS`, and a read-only deploy key); webhooks as the trigger (now a GitHub Action with a Bearer `ci` key, not a poller and not a webhook); JSONL as the AI's input (replaced by MCP); where the stack runs (Coolify on the OVH VPS, Postgres 16 as its own resource; section 13 is the earlier k3s record); one repository for the app, chart and Flux manifests; SOPS and age for secrets; both VPS sizes stay in the spec, with 8 GB and full CloudNativePG backups recommended and 4 GB plus a nightly `pg_dump` as the fallback (section 13.5); an AI never resolves, triages or reopens — it only proposes a verdict, optionally with a SHA, and a human validates it (section 11.6); this repository is `jrcligny/book-studio` (packages, an annotation module, export add-ons, and a later translation module) and owns the specifications, the event schema and, by decision, the reader code in `packages/reader`; question 21 (manual translation) is a sibling module in this repository, `modules/translation`, specified in [`docs/translation/DESIGN.md`](../translation/DESIGN.md), built after the reader, the annotation MVP and the export add-ons; annotations on translated files use a file path and do not couple the two modules (section 3.6).
 
-Also resolved earlier: the capture UI (reading view of the reader, with the DOM `Range` converted by `rangeToBlockOffsets` and `renderedRangeToSource`, section 5.2); "CI writes" and "protected branch token" (the service writes to its own database, not to the repository); "privacy of threads" (threads are in the database, behind Access); the service in its own repository and the reader as a versioned package (section 3.5); the S3-compatible object storage stays provider-agnostic, with OVH Object Storage recommended (section 15.2); no required check run, no pull request dry-run and no staged decisions (section 10); anchors are content-based hunks, `TextPositionSelector` an optional hint (section 5.1).
+Also resolved earlier: the capture UI (reading view of the reader, with the DOM `Range` converted by `rangeToBlockOffsets` and `renderedRangeToSource`, section 5.2); "CI writes" and "protected branch token" (the service writes to its own database, not to the repository); "privacy of threads" (threads are in the database, behind the proxy); the service in its own repository and the reader as a versioned package (section 3.5); the S3-compatible object storage stays provider-agnostic, with OVH Object Storage recommended (section 15.2); no required check run, no pull request dry-run and no staged decisions (section 10); anchors are content-based hunks, `TextPositionSelector` an optional hint (section 5.1).
 
 ## Appendix A. Reading the example
 
@@ -2168,7 +2103,7 @@ Quotes (`exact`, `prefix`, `suffix`) are French because they are copied from the
 | 2 | `created` B, `clarify`, `rewrite` | Opaque metaphor, `acceptance_criteria`, `style_rule` |
 | 3 | `created` C, `section` scope, `example` | A remark that does not fit a passage |
 | 4 | `created` D, `passage`, in the same encadré as B | A neighbouring sentence, not in the batch |
-| 5-6 | `status_changed` A and B → `in_progress` | Start of a batch (`batch_id`), written by `start_batch` for the AI principal. Every event of an AI carries `on_behalf_of` (here the owner, whose Access identity owns the service token, section 14.3) |
+| 5-6 | `status_changed` A and B → `in_progress` | Start of a batch (`batch_id`), written by `start_batch` for the AI principal. Every event of an AI carries `on_behalf_of` (here the owner, section 14.2) |
 | 7-8 | `commented` by the AI writer | `addressed` verdicts through `record_verdict`, batch `commit_sha` (informational), `on_behalf_of` |
 | 9 | `commented` by the judge on B | `partially_addressed`: the criterion is not met. The judge is another principal (role `ai-judge`) and cannot resolve |
 | 10 | Human `commented`, `reply_to` | Reply to the judge |
@@ -2192,14 +2127,16 @@ These defaults were taken where the specification left a gap, or where the schem
 2. There is no `anchor_state` value `ambiguous`. An ambiguous match is stored as `anchor_state: drifted` and `method: ambiguous`. Competing places are recomputed when the passage is read; they are not a field on the event (the schema rejects unknown properties).
 3. Dismissing a verdict is a human `commented` event with `reply_to` set to the verdict's `event_id`. The verdicts view hides an annotation once a human has commented, changed its status, triaged it or resolved it after the latest verdict. No new event type was added.
 4. `POST /api/v1/reconcile` runs `advance_default` in the request, under `pg_try_advisory_xact_lock`. There is no separate worker in this MVP and no GitHub polling. `ANNOT_INLINE_JOBS=0` is reserved and does not start a worker yet.
-5. `AUTH_MODE=dev` is accepted only when `NODE_ENV` is not `production`. The dev role comes from `X-Annot-Dev-Role` (default `reviewer` on the UI, `ai-writer` on `/mcp`). Human state-changing requests require `X-Annot-Request: 1`. The `Origin` host must match the `Host` header or the request URL host, so `localhost` and `127.0.0.1` both work.
+5. **2026-12-14, replaces Cloudflare Access.** Production starts only when `AUTH_MODE=proxy` and `AUTH_ALLOWED_USERS` is set. `AUTH_MODE=dev` is refused when `NODE_ENV=production`. An unset mode does not default to `dev` in production. Humans are the GitHub login in `X-Auth-Request-User` (override with `AUTH_PROXY_USER_HEADER`), checked against the allowlist. `/mcp` requires `Authorization: Bearer` and a key of role `mcp`. Reconcile accepts a key of role `ci` or the proxy header. `GET /healthz` and `GET /readyz` stay unauthenticated. In dev, the role comes from `X-Annot-Dev-Role` (default `reviewer` on the UI, `ai-writer` on `/mcp`). Human state-changing requests require `X-Annot-Request: 1`. The `Origin` host must match the `Host` header or the request URL host, so `localhost` and `127.0.0.1` both work.
 6. Before the first reconcile, capture uses the local default-branch tip. `processed_sha` stays null until Reconcile now or the Action. The first reconcile records that tip and does not re-anchor.
 7. The reader package name is `@jrcligny/reader`. It is not published in this MVP.
 8. `anchor_method`, `anchor_score` and `surrounding` are columns on the projection so the UI can filter them. They are rebuilt from events.
 9. A stored prefix and suffix must match in full. They are already shortened at capture when the quote sits at the edge of the file.
 10. Search in the annotation app is a server-side substring match on the remark, the suggestion and the category. It is not Pagefind.
-11. The books checkout is `BOOKS_PATH`. `BOOKS_REMOTE`, `BOOKS_DEPLOY_KEY` and `BOOKS_KNOWN_HOSTS` are optional; with no remote, reconcile reads the local branch tip.
+11. `BOOKS_PATH` defaults to `/books`. `BOOKS_REF` (or `BOOKS_BRANCH` when `BOOKS_REF` is unset) defaults to `main`. If the directory is missing or empty at startup, the process clones `BOOKS_REMOTE`, or `https://github.com/jrcligny/ai-generated-books` when that variable is unset, at that ref. The clone does not advance `processed_sha`. Reconcile fetches when the checkout has a remote and hard-resets the local branch to that tip. With no remote, it reads the local tip and does not reset. `BOOKS_DEPLOY_KEY` and `BOOKS_KNOWN_HOSTS` are optional (a file path or inline text) for a private SSH remote. The public books repository needs neither.
 12. `annot import` is not implemented. An import, when it is, validates the schema and does not re-check that the sample SHAs exist in the mirror (Appendix A uses fictitious SHAs).
 13. The scope guard of §11.7 (80 non-whitespace code points, protected categories) is not implemented yet. Category removal is reported on `repo_state.category_alert` after reconcile.
 14. Chrome does not use green. Category colours from the book are unchanged. The fixture's example colour is amber (`#b45309`). The annotation stylesheet recolours the reader's key and tip callouts away from green; `packages/reader` itself is unchanged.
 15. Workflow files live in `deploy/workflows/` until the owner copies them. Nothing is written under `.github/workflows`.
+16. The image in the Dockerfile is what Coolify v4 builds. TLS is terminated by Traefik on `book-studio.jrc-solutions.ovh`. The process listens on HTTP `0.0.0.0` and `PORT` (default 3000). `GET /healthz` is liveness and does not touch Postgres. `GET /readyz` returns 200 only when Postgres answers and the books checkout has a commit; otherwise 503. Migrations reapply `modules/annotation/sql/*.sql` at startup under an advisory lock. `node --experimental-strip-types modules/annotation/migrate.ts` repeats that step.
+17. API keys live in `annotation.api_keys`. The secret is `bks_` plus at least 32 random bytes, base64url. The row stores the SHA-256 hash, not the secret. The Keys page shows the secret once.

@@ -1,6 +1,6 @@
-import { createLocalJWKSet, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose';
 import { config as loadConfig, type AppConfig } from './config.ts';
 import { HttpError } from './errors.ts';
+import { authenticateApiKey, type ApiKeyRole } from './keys.ts';
 
 export type Role = 'reviewer' | 'viewer' | 'ai-reader' | 'ai-judge' | 'ai-writer' | 'notifier';
 
@@ -15,7 +15,7 @@ export interface Principal {
   role: Role;
   actor: Actor;
   onBehalfOf?: { kind: 'human'; id: string };
-  /** Audit identity. Email, or service-token:<id>. Never exported. */
+  /** Audit identity. Email, GitHub login, or api-key:<prefix>. Never exported. */
   principal: string;
   channel: 'ui' | 'mcp' | 'ci';
 }
@@ -38,7 +38,7 @@ export function devPrincipal(cfg: AppConfig, role: Role, channel: Principal['cha
       role,
       channel: 'ci',
       actor: { kind: 'service', id: 'gh-notify' },
-      principal: 'service-token:dev-gh-notify',
+      principal: 'api-key:dev-gh-notify',
     };
   }
   const name = role === 'ai-judge' ? 'grok-judge' : role === 'ai-reader' ? 'grok-reader' : 'grok-writer';
@@ -48,13 +48,68 @@ export function devPrincipal(cfg: AppConfig, role: Role, channel: Principal['cha
     channel: 'mcp',
     actor: { kind: 'ai', id: name, model: cfg.devModel },
     onBehalfOf: { kind: 'human', id: cfg.devActorId },
-    principal: `service-token:dev-${name}`,
+    principal: `api-key:dev-${name}`,
+  };
+}
+
+function channelOf(url: URL): Principal['channel'] {
+  if (url.pathname === '/mcp') return 'mcp';
+  if (url.pathname === '/api/v1/reconcile') return 'ci';
+  return 'ui';
+}
+
+function bearerToken(request: Request): string | null {
+  const header = request.headers.get('authorization');
+  if (!header) return null;
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
+  return match ? match[1] : null;
+}
+
+function accountableHuman(cfg: AppConfig): string {
+  return cfg.allowedUsers[0] || cfg.devActorId;
+}
+
+function principalFromKey(cfg: AppConfig, role: ApiKeyRole, prefix: string, channel: Principal['channel']): Principal {
+  if (role === 'ci') {
+    return {
+      kind: 'service',
+      role: 'notifier',
+      channel,
+      actor: { kind: 'service', id: 'gh-notify' },
+      principal: `api-key:${prefix}`,
+    };
+  }
+  return {
+    kind: 'ai',
+    role: 'ai-writer',
+    channel,
+    actor: { kind: 'ai', id: 'grok-writer', model: cfg.devModel },
+    onBehalfOf: { kind: 'human', id: accountableHuman(cfg) },
+    principal: `api-key:${prefix}`,
+  };
+}
+
+/** Human identity from the header Traefik copies off oauth2-proxy. The app does not log the user in. */
+export function proxyPrincipal(request: Request, cfg: AppConfig, channel: Principal['channel']): Principal {
+  const user = (request.headers.get(cfg.proxyUserHeader) || '').trim().toLowerCase();
+  if (!user) throw new HttpError(401, 'unauthorized', 'missing proxy user');
+  if (!cfg.allowedUsers.includes(user)) throw new HttpError(403, 'forbidden', 'user is not allowlisted');
+  const email = (request.headers.get('x-auth-request-email') || '').trim().toLowerCase();
+  return {
+    kind: 'human',
+    role: 'reviewer',
+    channel,
+    actor: { kind: 'human', id: user },
+    principal: email || user,
   };
 }
 
 export async function authenticate(request: Request, cfg: AppConfig = loadConfig()): Promise<Principal> {
   const url = new URL(request.url);
-  const channel: Principal['channel'] = url.pathname === '/mcp' ? 'mcp' : url.pathname === '/api/v1/reconcile' ? 'ci' : 'ui';
+  const channel = channelOf(url);
+  if (cfg.nodeEnv === 'production' && cfg.authMode !== 'proxy') {
+    throw new HttpError(500, 'misconfigured', 'production auth mode is not configured');
+  }
   if (cfg.authMode === 'dev') {
     if (cfg.nodeEnv === 'production') throw new HttpError(500, 'misconfigured', 'dev auth is refused in production');
     const role = (request.headers.get('x-annot-dev-role') || (channel === 'mcp' ? 'ai-writer' : 'reviewer')) as Role;
@@ -73,78 +128,28 @@ export async function authenticate(request: Request, cfg: AppConfig = loadConfig
     }
     return principal;
   }
-  const token = request.headers.get('cf-access-jwt-assertion');
-  if (!token) throw new HttpError(401, 'unauthorized', 'missing access token');
-  const claims = await verifyAccessJwt(token, {
-    jwksUrl: `https://${cfg.accessTeamDomain}/cdn-cgi/access/certs`,
-    issuer: `https://${cfg.accessTeamDomain}`,
-    audience: audienceFor(channel, cfg),
-  });
-  return principalFromClaims(claims, channel, cfg);
-}
-
-export interface VerifyOptions {
-  jwksUrl?: string;
-  jwks?: JSONWebKeySet;
-  issuer: string;
-  audience: string | string[];
-  now?: Date;
-}
-
-export async function verifyAccessJwt(token: string, opts: VerifyOptions): Promise<JWTPayload> {
-  const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
-  if (header.alg !== 'RS256') throw new HttpError(401, 'unauthorized', 'alg must be RS256');
-  try {
-    const keySet = opts.jwks ? createLocalJWKSet(opts.jwks) : undefined;
-    if (!keySet) throw new HttpError(401, 'unauthorized', 'jwks is not configured for this process');
-    const { payload } = await jwtVerify(token, keySet, {
-      issuer: opts.issuer,
-      audience: opts.audience,
-      algorithms: ['RS256'],
-      clockTolerance: 60,
-      currentDate: opts.now,
-    });
-    if (payload.type && payload.type !== 'app') throw new HttpError(401, 'unauthorized', 'org token refused');
-    return payload;
-  } catch (err) {
-    if (err instanceof HttpError) throw err;
-    throw new HttpError(401, 'unauthorized', 'invalid access token');
+  if (cfg.authMode !== 'proxy') {
+    throw new HttpError(500, 'misconfigured', 'production auth mode is not configured');
   }
-}
+  if (cfg.allowedUsers.length === 0) throw new HttpError(500, 'misconfigured', 'AUTH_ALLOWED_USERS is empty');
 
-function audienceFor(channel: Principal['channel'], cfg: AppConfig): string[] {
-  if (channel === 'mcp') return [cfg.accessAudMcp];
-  if (channel === 'ci') return [cfg.accessAudCi || cfg.accessAudUi, cfg.accessAudUi].filter(Boolean);
-  return [cfg.accessAudUi];
-}
+  if (channel === 'mcp') {
+    const token = bearerToken(request);
+    if (!token) throw new HttpError(401, 'unauthorized', 'missing api key');
+    const key = await authenticateApiKey(token, cfg);
+    if (key.role !== 'mcp') throw new HttpError(403, 'forbidden', 'api key role is not allowed on this route');
+    return principalFromKey(cfg, key.role, key.prefix, channel);
+  }
 
-function principalFromClaims(claims: JWTPayload, channel: Principal['channel'], cfg: AppConfig): Principal {
-  const email = typeof claims.email === 'string' ? claims.email.toLowerCase() : '';
-  const sub = typeof claims.sub === 'string' ? claims.sub : '';
-  const common = typeof claims.common_name === 'string' ? claims.common_name : '';
-  if (email && sub) {
-    if (email !== cfg.devEmail && cfg.nodeEnv === 'production') {
-      // Allowlist is configuration. In this MVP the single owner email is DEV_EMAIL / ACCESS_OWNER_EMAIL.
-    }
-    const owner = (process.env.ACCESS_OWNER_EMAIL || cfg.devEmail).toLowerCase();
-    if (email !== owner) throw new HttpError(403, 'forbidden', 'identity is not allowlisted');
-    if (channel === 'mcp') {
-      return {
-        kind: 'ai',
-        role: 'ai-writer',
-        channel,
-        actor: { kind: 'ai', id: `mcp:${cfg.devActorId}`, model: cfg.devModel },
-        onBehalfOf: { kind: 'human', id: cfg.devActorId },
-        principal: email,
-      };
-    }
-    return { kind: 'human', role: 'reviewer', channel, actor: { kind: 'human', id: cfg.devActorId }, principal: email };
+  if (channel === 'ci' && request.headers.get('authorization')) {
+    const token = bearerToken(request);
+    if (!token) throw new HttpError(401, 'unauthorized', 'missing api key');
+    const key = await authenticateApiKey(token, cfg);
+    if (key.role !== 'ci') throw new HttpError(403, 'forbidden', 'api key role is not allowed on this route');
+    return principalFromKey(cfg, key.role, key.prefix, channel);
   }
-  if (common && !sub) {
-    const role = (process.env.ACCESS_TOKEN_ROLE as Role) || 'notifier';
-    return devPrincipal(cfg, role, channel);
-  }
-  throw new HttpError(401, 'unauthorized', 'unrecognised access token');
+
+  return proxyPrincipal(request, cfg, channel);
 }
 
 export function authorize(principal: Principal, action: string): void {
@@ -160,6 +165,10 @@ export function authorize(principal: Principal, action: string): void {
   if (action === 'reconcile') {
     if (role === 'reviewer' || role === 'notifier') return;
     throw new HttpError(403, 'forbidden', 'reconcile is not allowed');
+  }
+  if (action === 'manage_keys') {
+    if (role === 'reviewer') return;
+    throw new HttpError(403, 'forbidden', 'only a reviewer manages API keys');
   }
   if (action === 'created') {
     if (role === 'reviewer') return;

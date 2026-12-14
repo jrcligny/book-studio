@@ -4,12 +4,12 @@
 
 Status: implemented in `modules/annotation` (`POST /api/v1/reconcile`). There is no poller and no webhook.
 
-A GitHub Action in the books repository, or the manual Reconcile now control, tells the annotation service that the default branch moved. The service fetches with a read-only deploy key, re-anchors open annotations, and records pull-request metadata for display. A merge never resolves an annotation (decision D21). The full notification design is [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §8 and §10. The workflow to copy by hand is `deploy/workflows/notify-annot.yml`.
+A GitHub Action in the books repository, or the manual Reconcile now control, tells the annotation service that the default branch moved. The Action sends `Authorization: Bearer` with an API key of role `ci`. The service fetches, re-anchors open annotations, and records pull-request metadata for display. A merge never resolves an annotation (decision D21). The full notification design is [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §8 and §10. The workflow to copy by hand is `deploy/workflows/notify-annot.yml`.
 
 ## Requirements
 
 ### Requirement: Notification, not polling
-The service MUST NOT poll GitHub for new commits. New default-branch work SHALL be announced by `POST /api/v1/reconcile` from the books-repository Action, using an Access service token, or by Reconcile now. A lost notification SHALL be recovered only by that manual control. There MUST be no start-up resync.
+The service MUST NOT poll GitHub for new commits. New default-branch work SHALL be announced by `POST /api/v1/reconcile` from the books-repository Action, using a Bearer API key of role `ci`, or by Reconcile now. A lost notification SHALL be recovered only by that manual control. There MUST be no start-up resync. This replaces the Cloudflare Access service token as of 2026-12-14.
 
 #### Scenario: Tip moves and nobody calls reconcile
 - **GIVEN** a new commit on the books default branch
@@ -93,12 +93,25 @@ A reviewer or a notifier MAY call reconcile. Other roles MUST be rejected. The r
 - **AND** the actor id is `annotation-service`
 
 ### Requirement: Local books without a remote
-When no books remote is configured, reconcile SHALL read the tip of the local checkout at `BOOKS_PATH`. It MUST still record `processed_sha` and re-anchor against that checkout.
+When no books remote is configured, reconcile SHALL read the tip of the local checkout at `BOOKS_PATH`. It MUST still record `processed_sha` and re-anchor against that checkout. It MUST NOT reset that checkout.
 
 #### Scenario: Fixture repository
 - **GIVEN** `BOOKS_PATH` pointing at a local git checkout and no deploy key
 - **WHEN** reconcile runs
 - **THEN** the tip is the local default-branch tip
+
+### Requirement: Empty checkout is cloned at startup
+When `BOOKS_PATH` is missing or empty at startup, the service MUST clone `BOOKS_REMOTE`, or `https://github.com/jrcligny/ai-generated-books` when that variable is unset, at `BOOKS_REF` (default `main`, falling back to `BOOKS_BRANCH`). Startup MUST NOT advance `processed_sha`. When the checkout has a remote, reconcile MUST fetch and hard-reset the local branch to that tip.
+
+#### Scenario: Empty directory is cloned
+- **GIVEN** an empty `BOOKS_PATH` and a `BOOKS_REMOTE`
+- **WHEN** the process prepares the checkout
+- **THEN** the directory is a git clone of that remote at the configured ref
+
+#### Scenario: Reconcile fast-forwards the checkout
+- **GIVEN** a checkout whose remote default branch has moved
+- **WHEN** reconcile runs
+- **THEN** the local branch matches the fetched tip
 
 ## Related
 

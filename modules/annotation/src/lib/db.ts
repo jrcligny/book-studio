@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -9,15 +9,21 @@ const { Pool } = pg;
 let pool: pg.Pool | null = null;
 let ready: Promise<void> | null = null;
 
-function sqlFile(): string {
+function sqlDir(): string {
   const candidates = [
-    join(dirname(fileURLToPath(import.meta.url)), '../../sql/001_init.sql'),
-    join(process.cwd(), 'sql/001_init.sql'),
-    join(process.cwd(), 'modules/annotation/sql/001_init.sql'),
+    join(dirname(fileURLToPath(import.meta.url)), '../../sql'),
+    join(process.cwd(), 'sql'),
+    join(process.cwd(), 'modules/annotation/sql'),
   ];
-  const found = candidates.find((p) => existsSync(p));
-  if (!found) throw new Error(`migration not found (looked in ${candidates.join(', ')})`);
+  const found = candidates.find((dir) => existsSync(join(dir, '001_init.sql')));
+  if (!found) throw new Error(`migration directory not found (looked in ${candidates.join(', ')})`);
   return found;
+}
+
+function migrationFiles(dir: string): string[] {
+  return readdirSync(dir)
+    .filter((name) => /^\d+.+\.sql$/.test(name))
+    .sort();
 }
 
 export function getPool(cfg: AppConfig = loadConfig()): pg.Pool {
@@ -29,19 +35,31 @@ export function getPool(cfg: AppConfig = loadConfig()): pg.Pool {
 
 export async function migrate(cfg: AppConfig = loadConfig()): Promise<void> {
   const db = getPool(cfg);
-  const sql = readFileSync(sqlFile(), 'utf8');
+  const dir = sqlDir();
+  const files = migrationFiles(dir);
   const client = await db.connect();
   try {
+    await client.query(`SELECT pg_advisory_lock(hashtext('annotation.schema_migrations')::bigint)`);
     await client.query('BEGIN');
-    await client.query(sql);
-    await client.query(
-      `INSERT INTO annotation.schema_migrations (id) VALUES ('001_init') ON CONFLICT DO NOTHING`,
-    );
+    for (const name of files) {
+      await client.query(readFileSync(join(dir, name), 'utf8'));
+      const id = name.replace(/\.sql$/, '');
+      await client.query(`INSERT INTO annotation.schema_migrations (id) VALUES ($1) ON CONFLICT DO NOTHING`, [id]);
+    }
     await client.query('COMMIT');
   } catch (err) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      /* the failure may have happened before BEGIN */
+    }
     throw err;
   } finally {
+    try {
+      await client.query(`SELECT pg_advisory_unlock(hashtext('annotation.schema_migrations')::bigint)`);
+    } catch {
+      /* the session is gone; the lock dies with it */
+    }
     client.release();
   }
 }

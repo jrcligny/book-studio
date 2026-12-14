@@ -20,6 +20,5 @@ jobs:
           body=$(jq -n --arg after "${{ github.sha }}" --arg before "${{ github.event.before }}" --arg pr "$pr" '{repo:"jrcligny/ai-generated-books", default_branch:"main", before:$before, after:$after} + (if $pr == "" then {} else {pr:($pr|tonumber), pr_url:("https://github.com/jrcligny/ai-generated-books/pull/"+$pr), merge_sha:$after, merged_by:"${{ github.actor }}"} end)')
           curl --fail-with-body -X POST "$ANNOT_URL/api/v1/reconcile" \
             -H "content-type: application/json" \
-            -H "cf-access-client-id: ${ANNOT_TOKEN%%:*}" \
-            -H "cf-access-client-secret: ${ANNOT_TOKEN#*:}" \
+            -H "authorization: Bearer ${ANNOT_TOKEN}" \
             -d "$body"
