@@ -1,0 +1,104 @@
+---
+import '../styles/global.css';
+import { DOC_PAGES, loadSpecs } from '../lib/content';
+
+interface Props {
+  title: string;
+  current?: string;
+}
+const { title, current } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const specs = loadSpecs(base);
+const pageTitle = title === 'Specifications' ? 'book-studio specifications' : `${title} · book-studio`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content="Behavioral specifications for book-studio, generated from the OpenSpec files in the repository." />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <script is:inline>
+      (function () {
+        var stored = localStorage.getItem('book-studio-theme');
+        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = stored === 'dark' || (stored !== 'light' && systemDark);
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="topbar">
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Contents</button>
+      <a class="brand" href={base}>book<span>-studio</span></a>
+      <span class="spacer"></span>
+      <button class="theme" type="button" id="theme-toggle">Theme</button>
+      <a href="https://github.com/jrcligny/book-studio">GitHub</a>
+    </header>
+    <div class="backdrop" data-close-nav></div>
+    <div class="shell">
+      <nav id="sidebar" class="nav" aria-label="Specifications">
+        <p>Specs</p>
+        <a href={base} aria-current={current === 'home' ? 'page' : undefined}>Overview</a>
+        {specs.map((spec) => (
+          <a href={`${base}specs/${spec.id}/`} aria-current={current === spec.id ? 'page' : undefined}>
+            <span>{spec.title}</span>
+            <span class="muted">{spec.requirementCount}</span>
+          </a>
+        ))}
+        <p>Design docs</p>
+        {DOC_PAGES.map((doc) => (
+          <a href={`${base}docs/${doc.id}/`} aria-current={current === `doc:${doc.id}` ? 'page' : undefined}>{doc.title}</a>
+        ))}
+      </nav>
+      <main id="content" class="main">
+        <div class="wrap">
+          <slot />
+        </div>
+      </main>
+    </div>
+    <script is:inline>
+      (function () {
+        var key = 'book-studio-theme';
+        var button = document.getElementById('theme-toggle');
+        var toggle = document.querySelector('.nav-toggle');
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function stored() { return localStorage.getItem(key); }
+        function apply(mode) {
+          var dark = mode === 'dark' || (mode !== 'light' && media.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (button) button.textContent = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+        }
+        apply(stored() || 'system');
+        if (button) {
+          button.addEventListener('click', function () {
+            var order = ['system', 'light', 'dark'];
+            var current = stored() || 'system';
+            var next = order[(order.indexOf(current) + 1) % order.length];
+            if (next === 'system') localStorage.removeItem(key);
+            else localStorage.setItem(key, next);
+            apply(next);
+          });
+        }
+        media.addEventListener('change', function () {
+          if (!stored()) apply('system');
+        });
+        function setNav(open) {
+          document.body.classList.toggle('nav-open', open);
+          if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        document.querySelectorAll('[data-close-nav], #sidebar a').forEach(function (node) {
+          node.addEventListener('click', function () { setNav(false); });
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+      })();
+    </script>
+  </body>
+</html>

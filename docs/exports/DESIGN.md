@@ -1,5 +1,7 @@
 # Export add-ons: design
 
+Behavioral requirements are in [openspec/specs/exports](../../openspec/specs/exports/spec.md). This document remains the design of the PDF and cheat-sheet add-ons.
+
 Status: **proposal**, for discussion. Nothing here is implemented in `book-studio`. This document places book **PDF** and **cheat sheet** generation in the studio as independent add-ons, and records how two unmerged chains in `jrcligny/ai-generated-books` would move here. It agrees with the [README](../../README.md), the [reader SPEC](../reader/SPEC.md) and the module rules of the [annotation SPEC](../annotations/SPEC.md) §3.5–3.6 and the [translation DESIGN](../translation/DESIGN.md).
 
 Facts about the existing chains come from `origin/ML/pdf-du-livre` and `origin/ML/chapter-cheatsheets` (commit `ca94f3a`), read on 2026-12-06. Those branches were not merged; this document does not change them.

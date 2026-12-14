@@ -1,0 +1,57 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadSpec, specIds } from '../../lib/content';
+
+export function getStaticPaths() {
+  return specIds().map((domain) => ({ params: { domain } }));
+}
+
+const { domain } = Astro.params;
+const base = import.meta.env.BASE_URL;
+const spec = loadSpec(domain, base);
+const sourceHref = `https://github.com/jrcligny/book-studio/blob/main/${spec.sourcePath}`;
+---
+<Base title={spec.title} current={spec.id}>
+  <p class="status">{spec.status.replaceAll('`', '')}</p>
+  <h1>{spec.title}</h1>
+  <div class="prose" set:html={spec.purposeHtml} />
+  <p><a href={sourceHref}>Source: {spec.sourcePath}</a></p>
+  <nav class="toc" aria-label="Requirements">
+    <strong>{spec.requirementCount} requirements, {spec.scenarioCount} scenarios</strong>
+    <ol>
+      {spec.requirements.map((requirement) => (
+        <li><a href={`#${requirement.slug}`}>{requirement.name}</a></li>
+      ))}
+    </ol>
+  </nav>
+  <h2>Requirements</h2>
+  {spec.requirements.map((requirement, index) => (
+    <section class="req" id={requirement.slug}>
+      <header>
+        <span class="num">{String(index + 1).padStart(2, '0')}</span>
+        <h3>{requirement.name}</h3>
+      </header>
+      <div class="req-body prose" set:html={requirement.html} />
+      {requirement.scenarios.map((scenario) => (
+        <article class="scenario">
+          <h4>Scenario: {scenario.name}</h4>
+          {scenario.proseHtml && <div class="prose" set:html={scenario.proseHtml} />}
+          <ol class="steps">
+            {scenario.steps.map((step) => (
+              <li class={step.keyword.toLowerCase()}>
+                <b>{step.keyword}</b>
+                <span set:html={step.html} />
+              </li>
+            ))}
+          </ol>
+        </article>
+      ))}
+    </section>
+  ))}
+  {spec.relatedHtml && (
+    <section class="prose">
+      <h2>Related</h2>
+      <div set:html={spec.relatedHtml} />
+    </section>
+  )}
+</Base>
