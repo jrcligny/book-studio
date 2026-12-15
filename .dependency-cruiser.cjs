@@ -33,17 +33,21 @@ module.exports = {
     {
       name: 'domain-pure',
       severity: 'error',
-      comment: 'domain/ must not import pg, astro, node:*, or the reader. No such imports exist yet.',
+      comment:
+        'domain/ stays pure: no pg, astro, node, the reader, or any outer annotation layer.',
       from: { path: '^modules/annotation/src/domain/' },
       to: {
         path: [
           '^node:',
+          '^(fs|path|crypto|os|util|child_process|http|https|net|tls)$',
           '^pg$',
           '^astro$',
           '^@jrcligny/reader',
           '(^|/)node_modules/(pg|astro)(/|$)',
           '(^|/)packages/reader/',
           '(^|/)node_modules/@jrcligny/reader(/|$)',
+          '^modules/annotation/src/(application|infrastructure|interface|config|compose)/',
+          '^modules/annotation/src/compose\\.ts$',
         ],
       },
     },
@@ -61,15 +65,28 @@ module.exports = {
           '(^|/)node_modules/(pg|astro)(/|$)',
           '(^|/)packages/reader/',
           '(^|/)node_modules/@jrcligny/reader(/|$)',
-          '^modules/annotation/src/(infrastructure|lib|interface)/',
+          '^modules/annotation/src/(infrastructure|interface|config|compose)/',
+          '^modules/annotation/src/compose\\.ts$',
         ],
       },
     },
     {
       name: 'interface-no-infrastructure',
       severity: 'error',
-      comment: 'interface/ must not import infrastructure/. No such imports exist yet.',
+      comment:
+        'interface/ must not import infrastructure/. The composition root (src/compose.ts) sits outside interface/ and is the only allowed bridge.',
       from: { path: '^modules/annotation/src/interface/' },
+      to: { path: '^modules/annotation/src/infrastructure/' },
+    },
+    {
+      name: 'infrastructure-only-from-composition',
+      severity: 'error',
+      comment:
+        'Outside infrastructure/, only the composition root may import it. interface/, application/, domain/, and config/ have no exception.',
+      from: {
+        path: '^modules/annotation/src/',
+        pathNot: '^modules/annotation/src/(infrastructure/|compose\\.ts$|compose/)',
+      },
       to: { path: '^modules/annotation/src/infrastructure/' },
     },
   ],
