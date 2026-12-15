@@ -1,4 +1,4 @@
-import { DEFAULT_THRESHOLDS, type Thresholds } from '@book-studio/anchoring';
+import { DEFAULT_THRESHOLDS, type Thresholds } from '#shared/anchoring';
 
 export interface AppConfig {
   databaseUrl: string;

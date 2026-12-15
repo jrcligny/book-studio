@@ -19,4 +19,6 @@ try {
   process.exit(1);
 }
 
-await import('./dist/server/entry.mjs');
+// A variable keeps tsc from resolving the build output, which exists only after astro build.
+const entry = '../../dist/server/entry.mjs';
+await import(entry);

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ensureBooksCheckout, GitMirror, type CheckoutState } from '@book-studio/platform';
+import { ensureBooksCheckout, GitMirror, type CheckoutState } from '#platform';
 import {
   chaptersOf,
   getCategories,
@@ -9,8 +9,8 @@ import {
   normalizeSource,
   render,
   type Category,
-} from '@jrcligny/reader';
-import { captureQuote, cpLen, locateQuote, reanchor, zoneRange, sectionRange, type Quote } from '@book-studio/anchoring';
+} from '#modules/reading';
+import { captureQuote, cpLen, locateQuote, reanchor, zoneRange, sectionRange, type Quote } from '#shared/anchoring';
 import type { AppConfig } from '../config/config.ts';
 import { Validation } from '../domain/errors.ts';
 

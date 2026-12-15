@@ -164,7 +164,7 @@ test('a browser 401 is a French reconnect page and other clients stay text', asy
   assert.match(fallbackBody, /href="https:\/\/book-studio\.jrc-solutions\.ovh\/"/);
 
   for (const accept of [null, 'application/json', '*/*', 'text/plain']) {
-    const headers = accept ? { accept } : {};
+    const headers: Record<string, string> = accept ? { accept } : {};
     const text = uiAuthFailure(page('/triage', headers), err, cfg);
     assert.equal(text.status, 401);
     assert.match(text.headers.get('content-type') || '', /^text\/plain/i);

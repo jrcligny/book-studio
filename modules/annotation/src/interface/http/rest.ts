@@ -1,4 +1,4 @@
-import { listBooks } from '@jrcligny/reader';
+import { listBooks } from '#modules/reading';
 import {
   annotationRepo,
   categoriesAt,

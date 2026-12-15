@@ -1,5 +1,5 @@
-import { chaptersOf, getCategories, listBooks, loadBook, render, type Category } from '@jrcligny/reader';
-import { locateQuote, type Quote } from '@book-studio/anchoring';
+import { chaptersOf, getCategories, listBooks, loadBook, render, type Category } from '#modules/reading';
+import { locateQuote, type Quote } from '#shared/anchoring';
 import { annotationRepo, booksSource, ensureReady, readSource, repoStatus, treeAt, withTx } from '../compose.ts';
 import type { AppConfig } from '../config/config.ts';
 import { listAnnotations } from '../application/list-annotations.ts';

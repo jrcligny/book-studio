@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { GitMirror } from '@book-studio/platform';
+import type { GitMirror } from '#platform';
 import type { Projection } from '../src/domain/projection.ts';
 import { shouldSkipTriage } from '../src/compose/reconcile.ts';
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type pg from 'pg';
-import { createEventValidator, newId, type EventValidator } from '@book-studio/platform';
+import { createEventValidator, newId, type EventValidator } from '#platform';
 import { Conflict, NotFound, Validation } from '../domain/errors.ts';
 import { applyEvent, assertTransition, bookOf, type AnnotationEvent, type Projection } from '../domain/projection.ts';
 export type { Projection };

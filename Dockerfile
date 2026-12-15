@@ -5,10 +5,13 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+RUN npm ci
+COPY astro.config.mjs tsconfig.json ./
 COPY packages ./packages
 COPY modules ./modules
-RUN npm ci \
-  && npm run build -w @book-studio/annotation \
+# The event schema is read at runtime to validate every appended event.
+COPY docs/annotations/annotation-event.schema.json ./docs/annotations/annotation-event.schema.json
+RUN npm run build \
   && npm prune --omit=dev
 
 FROM node:22-bookworm-slim AS runtime

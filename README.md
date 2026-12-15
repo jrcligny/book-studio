@@ -19,12 +19,12 @@ The books themselves stay in `ai-generated-books`; this repository only reads th
 
 ## Architecture
 
-npm workspaces monorepo (Node ≥ 22.18):
+One npm package with one strict `tsconfig.json` and no workspaces (Node ≥ 22.18, decision D22). Folders are reached through the `imports` map of `package.json` (`#shared/anchoring`, `#modules/reading`, `#platform`):
 
 ```text
 book-studio/
   packages/
-    reader/            @jrcligny/reader — Markdown renderer, source map, book configuration
+    reader/            #modules/reading — Markdown renderer, source map, book configuration
     anchoring/         content-based anchors: exact, prefix, suffix, fuzzy hunk, triage
     platform/          ULID, event schema, canonical JSONL, read-only git mirror
   modules/
@@ -128,7 +128,7 @@ npm run typecheck && npm run lint && npm run arch && npm test && npm run validat
 
 | Command | Checks |
 |---|---|
-| `npm run typecheck` | `tsc` on every workspace, plus `astro check` on the annotation app |
+| `npm run typecheck` | `tsc` on the whole repository (one strict `tsconfig.json`), plus `astro check` |
 | `npm run lint` | ESLint (length limits, code rules) |
 | `npm run arch` | dependency-cruiser: layer and package dependency rules |
 | `npm test` | unit and integration tests (needs Postgres 16) |

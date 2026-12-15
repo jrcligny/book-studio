@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { canonicalJson } from '@book-studio/platform';
+import { canonicalJson } from '#platform';
 import type { Projection } from '../domain/projection.ts';
 import { projectionFromRow } from './store.ts';
 
