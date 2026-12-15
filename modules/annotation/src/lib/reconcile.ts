@@ -5,7 +5,7 @@ import { authorize, type Principal } from './auth.ts';
 import { bookTitle, mirrorOf, treeAt, categoriesAt } from './books.ts';
 import type { AppConfig } from './config.ts';
 import { Conflict } from './errors.ts';
-import type { Projection } from './projection.ts';
+import type { Projection } from '../domain/projection.ts';
 import { appendEvent, envelope, ensureRepo, projectionFromRow, usedCategories } from './store.ts';
 
 export interface ReconcileBody {

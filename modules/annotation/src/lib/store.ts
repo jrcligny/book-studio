@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type pg from 'pg';
 import { createEventValidator, newId, canonicalJson, type EventValidator } from '@book-studio/platform';
 import { Conflict, NotFound, Validation } from './errors.ts';
-import { applyEvent, assertTransition, bookOf, type AnnotationEvent, type Projection } from './projection.ts';
+import { applyEvent, assertTransition, bookOf, type AnnotationEvent, type Projection } from '../domain/projection.ts';
 export type { Projection };
 import type { Principal } from './auth.ts';
 

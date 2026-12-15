@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { applyEvent, assertTransition, foldEvents } from '../src/lib/projection.ts';
+import { applyEvent, assertTransition, foldEvents } from '../src/domain/projection.ts';
 
 const lines = readFileSync(resolve(import.meta.dirname, '../../../docs/annotations/example.jsonl'), 'utf8')
   .trim()
