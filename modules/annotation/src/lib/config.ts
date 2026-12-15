@@ -1,4 +1,4 @@
-import { thresholdsFromEnv, type Thresholds } from '@book-studio/anchoring';
+import { DEFAULT_THRESHOLDS, type Thresholds } from '@book-studio/anchoring';
 
 export interface AppConfig {
   databaseUrl: string;
@@ -54,6 +54,29 @@ function authModeOf(env: NodeJS.ProcessEnv, nodeEnv: string): string {
   const raw = blank(env.AUTH_MODE);
   if (raw) return raw;
   return nodeEnv === 'production' ? '' : 'dev';
+}
+
+function numberFrom(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
+  const raw = env[key];
+  if (raw == null || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) throw new Error(`${key} must be a number, got ${raw}`);
+  return n;
+}
+
+/** Anchoring thresholds. The library takes the object; only config reads the environment. */
+export function thresholdsFromEnv(env: NodeJS.ProcessEnv): Thresholds {
+  return {
+    contextLines: numberFrom(env, 'ANNOT_CONTEXT_LINES', DEFAULT_THRESHOLDS.contextLines),
+    contextMin: numberFrom(env, 'ANNOT_CONTEXT_MIN', DEFAULT_THRESHOLDS.contextMin),
+    contextMax: numberFrom(env, 'ANNOT_CONTEXT_MAX', DEFAULT_THRESHOLDS.contextMax),
+    fuzzyAccept: numberFrom(env, 'ANNOT_FUZZY_ACCEPT', DEFAULT_THRESHOLDS.fuzzyAccept),
+    ambiguityDelta: numberFrom(env, 'ANNOT_AMBIGUITY_DELTA', DEFAULT_THRESHOLDS.ambiguityDelta),
+    searchWindow: numberFrom(env, 'ANNOT_SEARCH_WINDOW', DEFAULT_THRESHOLDS.searchWindow),
+    wQuote: numberFrom(env, 'ANNOT_W_QUOTE', DEFAULT_THRESHOLDS.wQuote),
+    wContext: numberFrom(env, 'ANNOT_W_CONTEXT', DEFAULT_THRESHOLDS.wContext),
+    renameSimilarity: numberFrom(env, 'ANNOT_RENAME_SIMILARITY', DEFAULT_THRESHOLDS.renameSimilarity),
+  };
 }
 
 export function config(env: NodeJS.ProcessEnv = process.env): AppConfig {

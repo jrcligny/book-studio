@@ -39,9 +39,9 @@
 
 ## 6. Anchoring standalone
 
-- [ ] 6.1 Move `normalizeSource` into anchoring; the reader imports it from there (or a shared pure package) and re-exports it
-- [ ] 6.2 Move `thresholdsFromEnv` into config; anchoring takes `Thresholds` as a parameter
-- [ ] 6.3 The anchoring dependency-cruiser warning becomes an error
+- [x] 6.1 Move `normalizeSource` into anchoring; the reader imports it from there (or a shared pure package) and re-exports it
+- [x] 6.2 Move `thresholdsFromEnv` into config; anchoring takes `Thresholds` as a parameter
+- [x] 6.3 The anchoring dependency-cruiser warning becomes an error
 
 ## 7. Config injection
 

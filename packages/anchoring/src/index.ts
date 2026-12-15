@@ -1,4 +1,4 @@
-export { DEFAULT_THRESHOLDS, thresholdsFromEnv } from './thresholds.ts';
+export { DEFAULT_THRESHOLDS } from './thresholds.ts';
 export type { Thresholds } from './thresholds.ts';
 export {
   blockRanges,
