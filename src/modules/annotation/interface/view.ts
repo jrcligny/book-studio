@@ -1,6 +1,6 @@
-import { chaptersOf, getCategories, listBooks, loadBook, render, type Category } from '#modules/reading';
+import { render } from '#modules/reading';
 import { locateQuote, type Quote } from '#shared/anchoring';
-import { annotationRepo, booksSource, ensureReady, readSource, repoStatus, treeAt, withTx } from '../../../compose.ts';
+import { annotationRepo, bookCatalog, booksSource, ensureReady, readSource, repoStatus, withTx } from '../../../compose.ts';
 import type { AppConfig } from '../../../config/config.ts';
 import { listAnnotations } from '../application/list-annotations.ts';
 import { pendingVerdicts } from '../application/pending-verdicts.ts';
@@ -8,6 +8,7 @@ import { searchAnnotations } from '../application/search-annotations.ts';
 import { shellCounts } from '../application/shell-counts.ts';
 import { annotationThread } from '../application/annotation-thread.ts';
 import { triageQueue } from '../application/triage-queue.ts';
+import type { CatalogCategory } from '../application/ports.ts';
 import type { Projection } from '../domain/projection.ts';
 import { publicAnnotation } from './http.ts';
 
@@ -24,7 +25,7 @@ export async function shell(cfg: AppConfig): Promise<ShellData> {
   let books: ShellData['books'] = [];
   if (repo.tip && cfg.booksPath) {
     try {
-      books = listBooks(treeAt(cfg, repo.tip)).map((b) => ({ id: b.id, title: b.title, dir: b.dir, status: b.status }));
+      books = bookCatalog(cfg).books(repo.tip);
     } catch {
       books = [];
     }
@@ -53,7 +54,7 @@ export interface PanelItem {
   exact: string | null;
 }
 
-function panelItem(ann: Projection, categories: Category[], sourceText: string | null): PanelItem {
+function panelItem(ann: Projection, categories: CatalogCategory[], sourceText: string | null): PanelItem {
   const cat = categories.find((c) => c.id === ann.category);
   const quote = quoteOf(ann);
   let start: number | null = (ann.target?.selector as { position?: { start: number } } | undefined)?.position?.start ?? null;
@@ -85,16 +86,10 @@ function panelItem(ann: Projection, categories: Category[], sourceText: string |
 export async function bookView(bookId: string, cfg: AppConfig) {
   const data = await shell(cfg);
   if (!data.repo.tip) return { ...data, book: null, chapters: [] as { id: string; title: string; file: string; kind: string }[] };
-  const root = treeAt(cfg, data.repo.tip);
-  const entry = listBooks(root).find((b) => b.id === bookId);
-  if (!entry) return { ...data, book: null, chapters: [] };
-  const model = loadBook(root, entry);
-  return {
-    ...data,
-    book: { id: model.id, title: model.title, lang: model.lang },
-    chapters: chaptersOf(model).map((c) => ({ id: c.id, title: c.title, file: c.file, kind: c.kind, status: c.status })),
-    categories: getCategories(bookId, root),
-  };
+  const catalog = bookCatalog(cfg);
+  const found = catalog.book(data.repo.tip, bookId);
+  if (!found) return { ...data, book: null, chapters: [] };
+  return { ...data, book: found.book, chapters: found.chapters, categories: catalog.categories(data.repo.tip, bookId) };
 }
 
 export async function chapterView(bookId: string, piece: string, cfg: AppConfig) {
@@ -107,7 +102,7 @@ export async function chapterView(bookId: string, piece: string, cfg: AppConfig)
   const text = readSource(cfg, sha, sourcePath);
   const rendered = render(text, { path: sourcePath });
   rendered.sourceMap.source = sourcePath;
-  const categories = getCategories(bookId, treeAt(cfg, sha));
+  const categories = bookCatalog(cfg).categories(sha, bookId);
   const anns = await withTx(async (c) => {
     const page = await listAnnotations(annotationRepo(c, cfg), { repoId: 0, chapter: sourcePath, limit: 200 });
     return page.items;

@@ -1,14 +1,12 @@
-import { listBooks } from '#modules/reading';
 import {
   annotationRepo,
-  categoriesAt,
+  bookCatalog,
   createApiKey,
   listApiKeys,
   mirrorOf,
   reconcile,
   repoStatus,
   revokeApiKey,
-  treeAt,
   withTx,
 } from '../../../../compose.ts';
 import type { AppConfig } from '../../../../config/config.ts';
@@ -95,14 +93,12 @@ async function postReconcile(ctx: RouteCtx): Promise<Response> {
 }
 
 function books(ctx: RouteCtx): Promise<Response> {
-  const root = treeAt(ctx.cfg, mirrorOf(ctx.cfg).tip());
-  const items = listBooks(root).map((book) => ({ id: book.id, title: book.title, dir: book.dir, status: book.status }));
-  return Promise.resolve(json({ books: items }));
+  return Promise.resolve(json({ books: bookCatalog(ctx.cfg).books(mirrorOf(ctx.cfg).tip()) }));
 }
 
 function categories(ctx: RouteCtx): Promise<Response> {
-  const root = treeAt(ctx.cfg, mirrorOf(ctx.cfg).tip());
-  return Promise.resolve(json({ categories: categoriesAt(root, decodeURIComponent(ctx.match[1])) }));
+  const tip = mirrorOf(ctx.cfg).tip();
+  return Promise.resolve(json({ categories: bookCatalog(ctx.cfg).categories(tip, decodeURIComponent(ctx.match[1])) }));
 }
 
 async function exportJsonl(ctx: RouteCtx): Promise<Response> {

@@ -267,4 +267,23 @@ test('cross-origin reconcile is refused and the same host is accepted', async ()
   const sameHost = await call('POST', '/api/v1/reconcile', {}, { origin: `http://127.0.0.1:${port}` });
   assert.equal(sameHost.status, 200, sameHost.text);
 });
+test('books, categories, and the book and chapter views come from the catalog', async () => {
+  const listed = await call('GET', '/api/v1/books');
+  assert.equal(listed.status, 200, listed.text);
+  assert.ok(listed.json.books.some((b: { id: string }) => b.id === 'echantillon'));
+  const cats = await call('GET', '/api/v1/books/echantillon/categories');
+  assert.equal(cats.status, 200, cats.text);
+  assert.ok(cats.json.categories.some((c: { id: string; label: string; color: string }) => c.id === 'example' && c.label && c.color));
+  const { bookView, chapterView } = await import('../../src/modules/annotation/interface/view.ts');
+  const view = await bookView('echantillon', cfg);
+  assert.equal(view.book?.id, 'echantillon');
+  assert.ok(view.chapters.some((c) => c.file === '02-tirage.md'));
+  const missing = await bookView('nope', cfg);
+  assert.equal(missing.book, null);
+  const piece = view.chapters.find((c) => c.file === '02-tirage.md')!;
+  const chapter = await chapterView('echantillon', piece.id, cfg);
+  assert.ok(chapter);
+  assert.equal(chapter.sourcePath, 'echantillon/02-tirage.md');
+  assert.ok(chapter.items.length > 0);
+});
 });

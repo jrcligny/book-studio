@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { newId } from './ids.ts';
-import type { AnnotationRepository, BooksSource, Clock, HistorySource, IdGenerator, OpenExactRow } from '../application/ports.ts';
+import { chaptersOf, listBooks, loadBook } from '#modules/reading';
+import type { AnnotationRepository, BookCatalog, BooksSource, Clock, HistorySource, IdGenerator, OpenExactRow } from '../application/ports.ts';
 import {
   assertAnnotatable,
   bookTitle,
@@ -29,6 +30,23 @@ export const systemClock: Clock = {
 };
 
 export const platformIds: IdGenerator = { newId };
+
+export function bookCatalog(cfg: AppConfig): BookCatalog {
+  return {
+    books: (sha) => listBooks(treeAt(cfg, sha)).map((b) => ({ id: b.id, title: b.title, dir: b.dir, status: b.status })),
+    book: (sha, bookId) => {
+      const root = treeAt(cfg, sha);
+      const entry = listBooks(root).find((b) => b.id === bookId);
+      if (!entry) return null;
+      const model = loadBook(root, entry);
+      return {
+        book: { id: model.id, title: model.title, lang: model.lang },
+        chapters: chaptersOf(model).map((c) => ({ id: c.id, title: c.title, file: c.file, kind: c.kind, status: c.status })),
+      };
+    },
+    categories: (sha, bookId) => categoriesAt(treeAt(cfg, sha), bookId),
+  };
+}
 
 export function booksSource(cfg: AppConfig): BooksSource {
   return {
