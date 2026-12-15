@@ -69,7 +69,7 @@
 - [x] 10.3 `infrastructure/` holds Postgres, the git mirror, crypto, and filesystem
 - [x] 10.4 `interface/` holds HTTP, MCP, Astro pages, and views; `config/` holds env loading
 - [x] 10.5 One use-case group per pull request; tests stay green
-- [ ] 10.6 Every dependency-cruiser rule is an error
+- [x] 10.6 Every dependency-cruiser rule is an error
 - [x] 10.7 SQL is gone from pages and routes (the triage query, the shell counts, the keys page)
 
 ## 11. Callout colors

@@ -89,11 +89,13 @@ The mapper lives in one function used by `handleRequest` and the MCP adapter:
 
 dependency-cruiser, `npm run arch`:
 
-- `packages/anchoring/**` and `modules/annotation/src/domain/**` must not import `pg`, `astro`, `node:*`, or `@jrcligny/reader`.
-- `modules/annotation/src/interface/**` must not import `infrastructure/`.
+- `packages/anchoring/**` must not import `pg`, `astro`, `node:*`, or `@jrcligny/reader`.
+- `modules/annotation/src/domain/**` stays pure: no `pg`, `astro`, `node:*`, `@jrcligny/reader`, or any outer layer (`application/`, `infrastructure/`, `interface/`, `config/`, the composition root).
+- `modules/annotation/src/interface/**` must not import `infrastructure/`. The composition root (`src/compose.ts` and `src/compose/`) sits outside `interface/` and is the only other module under `src/` that may.
+- `application/` depends on `domain/` and ports only.
 - No circular dependencies.
 
-Rules that already hold are errors. Rules the current tree violates start as warnings and become errors in the pull request that removes the last violation.
+Every rule is an error. A rule that the tree violated started as a warning and became an error in the pull request that removed the last violation.
 
 ESLint: `no-explicit-any` is an error in `domain/` and `application/`; `max-lines-per-function` 40 and `max-lines` 300 are warnings; `process.env` outside `config/` is `no-restricted-syntax`.
 
