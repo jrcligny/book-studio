@@ -5,7 +5,7 @@ import test from 'node:test';
 import { devPrincipal, type Role } from '../src/lib/auth.ts';
 import { config } from '../src/lib/config.ts';
 import { errorBody, InvalidState, mapError, NotFound, requestIdOf } from '../src/lib/errors.ts';
-import { applyEvent, assertTransition } from '../src/lib/projection.ts';
+import { applyEvent, assertTransition } from '../src/domain/projection.ts';
 
 const lines = readFileSync(resolve(import.meta.dirname, '../../../docs/annotations/example.jsonl'), 'utf8')
   .trim()

@@ -64,7 +64,7 @@
 
 ## 10. Layering
 
-- [ ] 10.1 `domain/` holds the projection, the state machine, and entities
+- [x] 10.1 `domain/` holds the projection, the state machine, and entities
 - [ ] 10.2 `application/` holds one use case per file, depending on ports
 - [ ] 10.3 `infrastructure/` holds Postgres, the git mirror, crypto, and filesystem
 - [ ] 10.4 `interface/` holds HTTP, MCP, Astro pages, and views; `config/` holds env loading

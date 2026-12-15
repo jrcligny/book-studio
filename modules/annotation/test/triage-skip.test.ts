@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GitMirror } from '@book-studio/platform';
-import type { Projection } from '../src/lib/projection.ts';
+import type { Projection } from '../src/domain/projection.ts';
 import { shouldSkipTriage } from '../src/lib/reconcile.ts';
 
 function git(files: Record<string, string>): GitMirror {

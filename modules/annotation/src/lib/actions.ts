@@ -12,7 +12,7 @@ import {
 } from './books.ts';
 import type { AppConfig } from './config.ts';
 import { NotFound, Validation } from './errors.ts';
-import type { Projection } from './projection.ts';
+import type { Projection } from '../domain/projection.ts';
 import { appendEvent, envelope, ensureRepo, getAnnotation } from './store.ts';
 
 function str(value: unknown): string {
