@@ -18,7 +18,7 @@ for (const p of pages) {
       glossary: p.glossary?.entries,
       crossref: (q) => `#${q.type}-${q.key}`,
       resolveLink: (h) => `/x/${h}`,
-      isGlossaryPage: p.chapter.kind === 'glossaire',
+      isGlossaryPage: p.chapter.kind === 'glossary',
     });
     const texts = blockTexts(r.html);
     assert.equal(texts.size, r.sourceMap.blocks.length, 'block count');

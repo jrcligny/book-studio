@@ -16,6 +16,7 @@
     "build": "node src/cli/report.ts && astro build && pagefind --site dist --force-language fr",
     "preview": "astro preview",
     "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
     "test:dist": "node --test test/dist/*.test.ts",
     "check": "node src/cli/check.ts",
     "init-books": "node src/cli/init-books.ts",

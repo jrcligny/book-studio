@@ -6,12 +6,24 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 
 interface Result { id: string; url: string; title: string; excerpt: string; book?: string }
 
+interface PagefindHit {
+  id: string;
+  data: () => Promise<{ url: string; excerpt: string; meta?: { title?: string; book?: string } }>;
+}
+
+interface PagefindModule {
+  options?: (opts: { baseUrl: string }) => Promise<void>;
+  init?: () => Promise<void>;
+  search: (query: string) => Promise<{ results: PagefindHit[] }>;
+  debouncedSearch?: (query: string) => Promise<{ results: PagefindHit[] }>;
+}
+
 export function SearchDialog({ base }: { base: string }) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [results, setResults] = React.useState<Result[]>([]);
   const [state, setState] = React.useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
-  const pf = React.useRef<any>(null);
+  const pf = React.useRef<PagefindModule | null>(null);
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,9 +47,9 @@ export function SearchDialog({ base }: { base: string }) {
     const t = setTimeout(async () => {
       const r = await pf.current.debouncedSearch?.(query) ?? await pf.current.search(query);
       if (!r || cancelled) return;
-      const data = await Promise.all(r.results.slice(0, 12).map((x: any) => x.data()));
+      const data = await Promise.all(r.results.slice(0, 12).map((x) => x.data()));
       if (cancelled) return;
-      setResults(data.map((d: any, i: number) => ({ id: r.results[i].id, url: d.url, title: d.meta?.title ?? d.url, excerpt: d.excerpt, book: d.meta?.book })));
+      setResults(data.map((d, i) => ({ id: r.results[i].id, url: d.url, title: d.meta?.title ?? d.url, excerpt: d.excerpt, book: d.meta?.book })));
     }, 120);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, state]);

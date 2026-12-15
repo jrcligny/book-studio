@@ -16,9 +16,9 @@
 
 ## 3. Typecheck
 
-- [ ] 3.1 Add `typescript`, `@types/node`, `@types/pg`, and `npm run typecheck` (`tsc --noEmit` per workspace, `astro check` for the annotation module)
-- [ ] 3.2 Fix type errors, including `Projection` not exported from `store.ts`, `CommitInfo.message` versus `{sha, body}`, the `Map` element type in reconcile, the `Quote` mismatch, and `any`
-- [ ] 3.3 Run typecheck from `deploy/workflows/ci.yml`
+- [x] 3.1 Add `typescript`, `@types/node`, `@types/pg`, and `npm run typecheck` (`tsc --noEmit` per workspace, `astro check` for the annotation module)
+- [x] 3.2 Fix type errors, including `Projection` not exported from `store.ts`, `CommitInfo.message` versus `{sha, body}`, the `Map` element type in reconcile, the `Quote` mismatch, and `any`
+- [x] 3.3 Run typecheck from `deploy/workflows/ci.yml`
 
 ## 4. Guardrails
 

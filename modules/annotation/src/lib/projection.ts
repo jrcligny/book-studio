@@ -33,10 +33,66 @@ export interface Projection {
   lastSeq: number;
 }
 
-type Event = Record<string, any>;
+interface EventActor {
+  kind?: string;
+  id?: string;
+  model?: string;
+}
+
+interface EventTarget {
+  source?: string;
+  kind?: string;
+  book?: string;
+}
+
+/** One stored event payload. Unknown keys stay on the object; the projection reads these fields. */
+export interface AnnotationEvent {
+  type: string;
+  annotation_id: string;
+  actor?: EventActor;
+  scope?: string;
+  target?: (EventTarget & Record<string, unknown>) | null;
+  targets?: (EventTarget & Record<string, unknown>)[] | null;
+  base_sha?: string;
+  category?: string;
+  action?: string;
+  severity?: string;
+  body?: string;
+  acceptance_criteria?: string | null;
+  suggested_text?: string | null;
+  style_rule?: string | null;
+  tags?: string[] | null;
+  supersedes?: string | null;
+  ts?: string;
+  anchor_state?: Projection['anchorState'];
+  needs_triage?: boolean;
+  method?: string | null;
+  score?: number | null;
+  surrounding?: string | null;
+  to?: string;
+  from?: string;
+  decision?: string;
+  resolution_type?: string;
+  resolved_in_sha?: string;
+  pr?: unknown;
+  pr_url?: unknown;
+  duplicate_of?: unknown;
+  note?: unknown;
+}
+
+type Event = AnnotationEvent;
+
+function text(value: string | undefined): string {
+  return value ?? '';
+}
+
+function asStatus(value: string | undefined, fallback: Projection['status']): Projection['status'] {
+  if (value === 'open' || value === 'in_progress' || value === 'resolved') return value;
+  return fallback;
+}
 
 export function sourceOf(event: Event): string | null {
-  return event.target?.source ?? event.targets?.find((t: Event) => t.source)?.source ?? null;
+  return event.target?.source ?? event.targets?.find((t) => t.source)?.source ?? null;
 }
 
 export function bookOf(event: Event, fallback?: string): string {
@@ -82,7 +138,7 @@ export function applyEvent(state: Projection | null, event: Event, seq: number, 
     return {
       annotationId: event.annotation_id,
       book: bookOf(event, book),
-      scope: event.scope,
+      scope: text(event.scope),
       source,
       lang: langOf(source),
       status: 'open',
@@ -93,19 +149,19 @@ export function applyEvent(state: Projection | null, event: Event, seq: number, 
       surrounding: null,
       target: event.target ?? null,
       targets: event.targets ?? null,
-      baseSha: event.base_sha,
-      category: event.category,
-      action: event.action,
-      severity: event.severity,
-      body: event.body,
+      baseSha: event.base_sha ?? null,
+      category: text(event.category),
+      action: text(event.action),
+      severity: text(event.severity),
+      body: text(event.body),
       acceptanceCriteria: event.acceptance_criteria ?? null,
       suggestedText: event.suggested_text ?? null,
       styleRule: event.style_rule ?? null,
       tags: event.tags ?? null,
       resolution: null,
       supersedes: event.supersedes ?? null,
-      createdAt: event.ts,
-      createdBy: event.actor,
+      createdAt: text(event.ts),
+      createdBy: { ...(event.actor ?? {}) },
       lastSeq: seq,
     };
   }
@@ -115,10 +171,10 @@ export function applyEvent(state: Projection | null, event: Event, seq: number, 
     case 'commented':
       return next;
     case 'reanchored':
-      next.anchorState = event.anchor_state;
+      next.anchorState = event.anchor_state ?? next.anchorState;
       next.triage = event.needs_triage ? 'needed' : 'none';
-      next.baseSha = event.base_sha;
-      next.anchorMethod = event.method;
+      next.baseSha = event.base_sha ?? next.baseSha;
+      next.anchorMethod = event.method ?? null;
       next.anchorScore = event.score ?? null;
       next.surrounding = event.surrounding ?? null;
       if (event.target) {
@@ -128,7 +184,7 @@ export function applyEvent(state: Projection | null, event: Event, seq: number, 
       if (event.anchor_state === 'orphaned') next.target = event.target ?? next.target;
       return next;
     case 'status_changed':
-      next.status = event.to;
+      next.status = asStatus(event.to, next.status);
       return next;
     case 'resolved':
       next.status = 'resolved';
@@ -152,7 +208,7 @@ export function applyEvent(state: Projection | null, event: Event, seq: number, 
       if (event.decision === 'modify') applyModify(next, event);
       return next;
     case 'recategorized':
-      next.category = event.to;
+      next.category = text(event.to);
       return next;
     case 'reopened':
       next.status = 'open';

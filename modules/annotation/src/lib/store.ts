@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import type pg from 'pg';
 import { createEventValidator, newId, canonicalJson, type EventValidator } from '@book-studio/platform';
 import { HttpError } from './errors.ts';
-import { applyEvent, assertTransition, bookOf, type Projection } from './projection.ts';
+import { applyEvent, assertTransition, bookOf, type AnnotationEvent, type Projection } from './projection.ts';
+export type { Projection };
 import type { Principal } from './auth.ts';
 
 let validator: EventValidator | null = null;
@@ -157,14 +158,14 @@ export async function appendEvent(
       return { skipped: true, eventId: '', seq: previous.lastSeq, annotation: previous };
     }
     try {
-      assertTransition(previous, event as Record<string, any>);
+      assertTransition(previous, event as unknown as AnnotationEvent);
     } catch (err) {
       const message = (err as Error).message;
       const code = message.startsWith('invalid_state') ? 'invalid_state' : 'invalid_input';
       throw new HttpError(code === 'invalid_state' ? 409 : 422, code, message.replace(/^invalid_state: /, ''));
     }
   }
-  const book = opts.book ?? (previous ? previous.book : bookOf(event as Record<string, any>));
+  const book = opts.book ?? (previous ? previous.book : bookOf(event as unknown as AnnotationEvent));
   const inserted = await client.query(
     `INSERT INTO annotation.events (event_id, annotation_id, repo_id, book, payload, principal, dedupe_key)
      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
@@ -172,7 +173,7 @@ export async function appendEvent(
     [event.event_id, event.annotation_id, opts.repoId, book, JSON.stringify(event), opts.principal ?? null, opts.dedupeKey ?? null],
   );
   const seq = Number(inserted.rows[0].seq);
-  const next = applyEvent(previous, event as Record<string, any>, seq, book);
+  const next = applyEvent(previous, event as unknown as AnnotationEvent, seq, book);
   next.repoId = opts.repoId;
   await writeProjection(client, opts.repoId, next);
   return { eventId: String(event.event_id), seq, annotation: next };
@@ -236,12 +237,30 @@ export async function listAnnotations(client: pg.PoolClient, filter: ListFilter)
   return { items, nextCursor: extra ? String(items[items.length - 1].lastSeq) : null };
 }
 
-export async function eventsFor(client: pg.PoolClient, annotationId: string): Promise<{ seq: number; recordedAt: string; payload: Record<string, unknown> }[]> {
+export interface EventPayload {
+  type?: string;
+  body?: string;
+  verdict?: string;
+  target?: { source?: string; selector?: { quote?: { exact?: string; prefix?: string; suffix?: string } } };
+  decision?: string;
+  pr?: number | string;
+  pr_url?: string;
+  event_id?: string;
+  proposed_resolved_in_sha?: string;
+  actor?: { kind?: string; id?: string };
+  on_behalf_of?: { id?: string };
+}
+
+export async function eventsFor(client: pg.PoolClient, annotationId: string): Promise<{ seq: number; recordedAt: string; payload: EventPayload }[]> {
   const res = await client.query(
     `SELECT seq, recorded_at, payload FROM annotation.events WHERE annotation_id = $1 ORDER BY seq`,
     [annotationId],
   );
-  return res.rows.map((r) => ({ seq: Number(r.seq), recordedAt: new Date(r.recorded_at).toISOString(), payload: r.payload }));
+  return res.rows.map((r) => ({
+    seq: Number(r.seq),
+    recordedAt: new Date(r.recorded_at).toISOString(),
+    payload: (r.payload ?? {}) as EventPayload,
+  }));
 }
 
 export async function exportEvents(client: pg.PoolClient, filter: ListFilter): Promise<{ jsonl: string; lineCount: number; maxSeq: number; nextCursor: string | null }> {

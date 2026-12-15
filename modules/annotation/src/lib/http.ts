@@ -9,6 +9,18 @@ import { booksCheckoutReady, categoriesAt, locate, mirrorOf, readSource, treeAt 
 import { ensureRepo, eventsFor, exportEvents, getAnnotation, listAnnotations, projectionFromRow, type Projection } from './store.ts';
 import { listBooks } from '@jrcligny/reader';
 
+export interface PublicTarget {
+  kind?: string;
+  source?: string;
+  book?: string;
+  heading_path?: string[];
+  selector?: {
+    quote?: { exact?: string; prefix?: string; suffix?: string };
+    position?: { start?: number; end?: number };
+    heading_path?: string[];
+  };
+}
+
 export function publicAnnotation(a: Projection) {
   return {
     annotation_id: a.annotationId,
@@ -22,7 +34,7 @@ export function publicAnnotation(a: Projection) {
     anchor_score: a.anchorScore,
     triage: a.triage,
     surrounding: a.surrounding,
-    target: a.target,
+    target: a.target as PublicTarget | null,
     targets: a.targets,
     base_sha: a.baseSha,
     category: a.category,
@@ -41,6 +53,18 @@ export function publicAnnotation(a: Projection) {
   };
 }
 
+function optStr(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function optNum(value: unknown, fallback: number): number {
+  return typeof value === 'number' ? value : fallback;
+}
+
+function strList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -48,7 +72,7 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-async function readJson(request: Request): Promise<Record<string, any>> {
+async function readJson(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get('content-type')?.includes('application/json')) {
     throw new HttpError(415, 'invalid_input', 'content type must be application/json');
   }
@@ -201,7 +225,7 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
   }
   if (path === '/api/v1/batches' && request.method === 'POST') {
     const body = await readJson(request);
-    const result = await withTx((c) => startBatch(c, cfg, principal, body.annotation_ids ?? [], body.request_id));
+    const result = await withTx((c) => startBatch(c, cfg, principal, strList(body.annotation_ids), optStr(body.request_id)));
     return json(result, result.batch_id ? 201 : 200);
   }
   const one = path.match(/^\/api\/v1\/annotations\/([^/]+)$/);
@@ -252,9 +276,9 @@ async function handleMcp(request: Request, cfg: AppConfig): Promise<Response> {
   }
   if (request.method !== 'POST') return json({ error: { code: 'not_found', message: 'not found' } }, 404);
   await ensureReady(cfg);
-  let body: any;
+  let body: { id?: unknown; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } };
   try {
-    body = await request.json();
+    body = await request.json() as typeof body;
   } catch {
     return json({ jsonrpc: '2.0', error: { code: -32700, message: 'parse error' }, id: null }, 400);
   }
@@ -299,7 +323,7 @@ function toolList() {
   ];
 }
 
-async function callTool(principal: Principal, cfg: AppConfig, params: { name?: string; arguments?: Record<string, any> }) {
+async function callTool(principal: Principal, cfg: AppConfig, params: { name?: string; arguments?: Record<string, unknown> }) {
   const name = params.name;
   const args = params.arguments ?? {};
   const text = async (value: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -309,21 +333,21 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
       const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
       return listAnnotations(c, {
         repoId: repo.id,
-        book: args.book,
-        chapter: args.chapter,
-        status: args.status,
-        category: args.category,
-        triage: args.triage,
-        anchorState: args.anchor_state,
-        limit: Math.min(200, args.limit ?? 50),
-        cursor: args.cursor,
+        book: optStr(args.book),
+        chapter: optStr(args.chapter),
+        status: optStr(args.status),
+        category: optStr(args.category),
+        triage: optStr(args.triage),
+        anchorState: optStr(args.anchor_state),
+        limit: Math.min(200, optNum(args.limit, 50)),
+        cursor: optStr(args.cursor),
       });
     });
     return text({ annotations: page.items.map(publicAnnotation), next_cursor: page.nextCursor });
   }
   if (name === 'get_annotation') {
     const found = await withTx(async (c) => {
-      const ann = await getAnnotation(c, args.annotation_id);
+      const ann = await getAnnotation(c, optStr(args.annotation_id) ?? '');
       if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
       return { annotation: publicAnnotation(ann), events: await eventsFor(c, ann.annotationId) };
     });
@@ -331,11 +355,12 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
   }
   if (name === 'get_passage') {
     const found = await withTx(async (c) => {
-      const ann = await getAnnotation(c, args.annotation_id);
+      const ann = await getAnnotation(c, optStr(args.annotation_id) ?? '');
       if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
       if (!ann.source || !ann.baseSha) return { annotation_id: ann.annotationId, source: null, text: null };
       const sourceText = readSource(cfg, ann.baseSha, ann.source);
-      const quote = (ann.target?.selector as { quote?: { exact: string; prefix?: string; suffix?: string } } | undefined)?.quote;
+      const raw = (ann.target?.selector as { quote?: { exact?: string; prefix?: string; suffix?: string } } | undefined)?.quote;
+      const quote = raw?.exact ? { exact: raw.exact, prefix: raw.prefix ?? '', suffix: raw.suffix ?? '' } : null;
       const located = quote ? locate(sourceText, quote) : null;
       return { annotation_id: ann.annotationId, source: ann.source, base_sha: ann.baseSha, start: located?.start ?? null, end: located?.end ?? null, text: sourceText };
     });
@@ -345,7 +370,7 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
     authorize(principal, 'export');
     const result = await withTx(async (c) => {
       const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
-      return exportEvents(c, { repoId: repo.id, book: args.book, limit: args.limit ?? 500, cursor: args.cursor });
+      return exportEvents(c, { repoId: repo.id, book: optStr(args.book), limit: optNum(args.limit, 500), cursor: optStr(args.cursor) });
     });
     return text(result);
   }
@@ -355,11 +380,11 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
   }
   if (name === 'add_comment') {
     authorize(principal, 'commented');
-    const result = await withTx((c) => postEvent(c, cfg, principal, args.annotation_id, { type: 'commented', ...args }));
+    const result = await withTx((c) => postEvent(c, cfg, principal, optStr(args.annotation_id) ?? '', { type: 'commented', ...args }));
     return text({ event_id: result.eventId, seq: result.seq, status: result.annotation.status });
   }
   if (name === 'start_batch') {
-    const result = await withTx((c) => startBatch(c, cfg, principal, args.annotation_ids ?? [], args.request_id));
+    const result = await withTx((c) => startBatch(c, cfg, principal, strList(args.annotation_ids), optStr(args.request_id)));
     return text(result);
   }
   throw new HttpError(422, 'invalid_input', `unknown tool ${name}`);

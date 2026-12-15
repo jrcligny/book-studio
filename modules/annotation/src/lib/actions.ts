@@ -4,7 +4,6 @@ import type { Principal } from './auth.ts';
 import { authorize } from './auth.ts';
 import {
   assertAnnotatable,
-  bookTitle,
   buildPassage,
   categoriesAt,
   mirrorOf,
@@ -15,6 +14,14 @@ import type { AppConfig } from './config.ts';
 import { HttpError } from './errors.ts';
 import type { Projection } from './projection.ts';
 import { appendEvent, envelope, ensureRepo, getAnnotation } from './store.ts';
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function optNum(value: unknown): number | null {
+  return typeof value === 'number' ? value : null;
+}
 
 function requireSha(cfg: AppConfig, sha: string): void {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new HttpError(422, 'invalid_input', 'sha must be 40 hex characters');
@@ -29,11 +36,11 @@ function categoryOrThrow(root: string, book: string, id: string, creating: boole
   return cat;
 }
 
-export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, principal: Principal, body: Record<string, any>): Promise<Projection> {
+export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, principal: Principal, body: Record<string, unknown>): Promise<Projection> {
   authorize(principal, 'created');
   const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
   const tip = mirrorOf(cfg).tip();
-  const baseSha = body.base_sha || tip;
+  const baseSha = str(body.base_sha) || tip;
   requireSha(cfg, baseSha);
   const scope = body.scope as string;
   if (!['passage', 'section', 'chapter', 'book', 'cross_chapter'].includes(scope)) {
@@ -48,7 +55,7 @@ export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, pr
   } else if (scope === 'cross_chapter') {
     throw new HttpError(422, 'invalid_input', 'cross_chapter capture is not in the MVP UI; send targets through a later revision');
   } else {
-    const source = body.source as string;
+    const source = str(body.source);
     if (!source) throw new HttpError(422, 'invalid_input', 'source is required');
     const root = treeAt(cfg, baseSha);
     const info = assertAnnotatable(root, source);
@@ -74,7 +81,7 @@ export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, pr
       target = { kind: 'chapter', source };
     }
   }
-  categoryOrThrow(treeAt(cfg, baseSha), book!, body.category, true);
+  categoryOrThrow(treeAt(cfg, baseSha), book!, str(body.category), true);
   const fields: Record<string, unknown> = {
     base_sha: baseSha,
     scope,
@@ -93,7 +100,7 @@ export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, pr
   return result.annotation;
 }
 
-export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal: Principal, id: string, body: Record<string, any>): Promise<{ seq: number; annotation: Projection; eventId: string }> {
+export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal: Principal, id: string, body: Record<string, unknown>): Promise<{ seq: number; annotation: Projection; eventId: string }> {
   const type = body.type as string;
   authorize(principal, type === 'reanchored' ? 'reanchored' : type);
   const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
@@ -106,7 +113,7 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
     if (body.pr) fields.pr = body.pr;
     if (body.pr_url) fields.pr_url = body.pr_url;
   } else if (type === 'resolved' || (type === 'triaged' && body.decision === 'resolve')) {
-    const sha = body.resolved_in_sha || body.sha || mirrorOf(cfg).tip();
+    const sha = str(body.resolved_in_sha) || str(body.sha) || mirrorOf(cfg).tip();
     requireSha(cfg, sha);
     fields.resolution_type = body.resolution_type;
     fields.resolved_in_sha = sha;
@@ -124,12 +131,12 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
     for (const key of ['body', 'category', 'action', 'severity', 'acceptance_criteria', 'suggested_text', 'style_rule', 'tags', 'note'] as const) {
       if (body[key] != null) fields[key] = body[key];
     }
-    if (body.category) categoryOrThrow(treeAt(cfg, String(fields.base_sha)), current.book, body.category, false);
+    if (body.category) categoryOrThrow(treeAt(cfg, String(fields.base_sha)), current.book, str(body.category), false);
   } else if (type === 'reopened') {
     fields.reason = body.reason;
   } else if (type === 'recategorized') {
     const root = treeAt(cfg, current.baseSha || mirrorOf(cfg).tip());
-    categoryOrThrow(root, current.book, body.to, true);
+    categoryOrThrow(root, current.book, str(body.to), true);
     fields.from = body.from ?? current.category;
     fields.to = body.to;
     if (body.note) fields.note = body.note;
@@ -139,7 +146,7 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
     if (body.reason) fields.reason = body.reason;
     if (body.batch_id) fields.batch_id = body.batch_id;
   } else if (type === 'reanchored') {
-    const sha = body.base_sha || mirrorOf(cfg).tip();
+    const sha = str(body.base_sha) || mirrorOf(cfg).tip();
     requireSha(cfg, sha);
     fields.base_sha = sha;
     fields.previous_base_sha = current.baseSha;
@@ -158,7 +165,7 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
     book: current.book,
     event,
     principal: principal.principal,
-    expectedSeq: body.expected_seq ?? null,
+    expectedSeq: optNum(body.expected_seq),
     dedupeKey: body.request_id ? `mcp:${principal.principal}:${body.request_id}` : null,
   });
   return { seq: result.seq, annotation: result.annotation, eventId: result.eventId };
@@ -183,12 +190,14 @@ export function zoneOfText(annotation: Projection, text: string): { start: numbe
   return zoneRange(text, start, start + cpLen(quote.exact));
 }
 
-export async function recordVerdict(client: pg.PoolClient, cfg: AppConfig, principal: Principal, body: Record<string, any>) {
+export async function recordVerdict(client: pg.PoolClient, cfg: AppConfig, principal: Principal, body: Record<string, unknown>) {
   authorize(principal, 'verdict');
   const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
-  const current = await getAnnotation(client, body.annotation_id);
+  const annotationId = str(body.annotation_id);
+  const current = await getAnnotation(client, annotationId);
   if (!current) throw new HttpError(404, 'not_found', 'annotation not found');
-  if (body.proposed_resolved_in_sha) requireSha(cfg, body.proposed_resolved_in_sha);
+  const proposed = str(body.proposed_resolved_in_sha);
+  if (proposed) requireSha(cfg, proposed);
   if (body.batch_id) {
     const batch = await client.query(`SELECT annotation_ids FROM annotation.batches WHERE batch_id = $1`, [body.batch_id]);
     if (!batch.rowCount) throw new HttpError(422, 'not_in_batch', 'batch is not registered');
@@ -198,13 +207,13 @@ export async function recordVerdict(client: pg.PoolClient, cfg: AppConfig, princ
   for (const key of ['batch_id', 'commit_sha', 'proposed_resolved_in_sha', 'pr', 'pr_url'] as const) {
     if (body[key] != null) fields[key] = body[key];
   }
-  const event = envelope(principal, 'commented', body.annotation_id, fields);
+  const event = envelope(principal, 'commented', annotationId, fields);
   const result = await appendEvent(client, {
     repoId: repo.id,
     book: current.book,
     event,
     principal: principal.principal,
-    expectedSeq: body.expected_seq ?? null,
+    expectedSeq: optNum(body.expected_seq),
     dedupeKey: body.request_id ? `mcp:${principal.principal}:${body.request_id}` : null,
   });
   return result;

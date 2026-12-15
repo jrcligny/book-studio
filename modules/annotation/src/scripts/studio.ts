@@ -25,7 +25,9 @@ async function post(path: string, body: unknown): Promise<void> {
 }
 
 function blockOffset(node: Node, offset: number): { sid: string; offset: number } | null {
-  const el = (node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element)).closest('[data-sid]');
+  const host = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
+  if (!host) return null;
+  const el = host.closest('[data-sid]');
   if (!el) return null;
   const range = document.createRange();
   range.selectNodeContents(el);

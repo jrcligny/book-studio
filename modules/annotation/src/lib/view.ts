@@ -1,6 +1,6 @@
 import { chaptersOf, getCategories, listBooks, loadBook, render, type Category } from '@jrcligny/reader';
 import { locateQuote, type Quote } from '@book-studio/anchoring';
-import { mirrorOf, readSource, treeAt } from './books.ts';
+import { readSource, treeAt } from './books.ts';
 import { config as loadConfig } from './config.ts';
 import { ensureReady, withTx } from './db.ts';
 import { ensureRepo, eventsFor, getAnnotation, listAnnotations, type Projection } from './store.ts';
