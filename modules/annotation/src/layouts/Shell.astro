@@ -1,7 +1,6 @@
 ---
 import '../styles/global.css';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { config } from '../lib/config.ts';
 import { renderSessionHeader, sessionChrome } from '../lib/session.ts';
 interface Crumb { href?: string; label: string }
 interface Props {
@@ -11,7 +10,7 @@ interface Props {
 }
 const { title, shell, crumbs = [] } = Astro.props;
 const { counts, shortSha, repo } = shell;
-const sessionHeader = renderSessionHeader(sessionChrome(Astro.request, config()));
+const sessionHeader = renderSessionHeader(sessionChrome(Astro.request, Astro.locals.config));
 ---
 <!doctype html>
 <html lang="en">

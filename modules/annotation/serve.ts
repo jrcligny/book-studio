@@ -2,11 +2,12 @@
  * Production entry: refuse a bad auth mode, clone an empty books checkout, migrate, then listen.
  * The Astro server binds HOST (default from the image: 0.0.0.0) and PORT (default 3000).
  */
-import { assertRuntime, config } from './src/lib/config.ts';
+import { assertRuntime } from './src/lib/config.ts';
 import { provisionBooks } from './src/lib/books.ts';
 import { migrate } from './src/lib/db.ts';
+import { initConfig } from './src/lib/runtime.ts';
 
-const cfg = config();
+const cfg = initConfig();
 try {
   assertRuntime(cfg);
   const state = provisionBooks(cfg);

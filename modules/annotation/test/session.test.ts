@@ -90,7 +90,7 @@ test('dev mode shows the dev actor and hides sign-out unless configured', () => 
 
 test('the shell inserts the rendered session header', () => {
   const shell = readFileSync(new URL('../src/layouts/Shell.astro', import.meta.url), 'utf8');
-  assert.match(shell, /renderSessionHeader\(sessionChrome\(Astro\.request, config\(\)\)\)/);
+  assert.match(shell, /renderSessionHeader\(sessionChrome\(Astro\.request, Astro\.locals\.config\)\)/);
   assert.match(shell, /<div class="contents" set:html=\{sessionHeader\} \/>/);
 });
 

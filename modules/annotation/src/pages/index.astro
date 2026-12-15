@@ -1,7 +1,7 @@
 ---
 import Shell from '../layouts/Shell.astro';
 import { shell } from '../lib/view.ts';
-const data = await shell();
+const data = await shell(Astro.locals.config);
 ---
 <Shell title="Book Studio" shell={data}>
   <main class="mx-auto max-w-3xl px-4 py-8">

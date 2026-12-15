@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { config as loadConfig, type AppConfig } from './config.ts';
+import type { AppConfig } from './config.ts';
 
 const { Pool } = pg;
 
@@ -26,14 +26,14 @@ function migrationFiles(dir: string): string[] {
     .sort();
 }
 
-export function getPool(cfg: AppConfig = loadConfig()): pg.Pool {
+export function getPool(cfg: AppConfig): pg.Pool {
   if (!pool) {
     pool = new Pool({ connectionString: cfg.databaseUrl });
   }
   return pool;
 }
 
-export async function migrate(cfg: AppConfig = loadConfig()): Promise<void> {
+export async function migrate(cfg: AppConfig): Promise<void> {
   const db = getPool(cfg);
   const dir = sqlDir();
   const files = migrationFiles(dir);
@@ -64,12 +64,12 @@ export async function migrate(cfg: AppConfig = loadConfig()): Promise<void> {
   }
 }
 
-export async function ensureReady(cfg: AppConfig = loadConfig()): Promise<void> {
+export async function ensureReady(cfg: AppConfig): Promise<void> {
   if (!ready) ready = migrate(cfg);
   await ready;
 }
 
-export async function resetDatabase(cfg: AppConfig = loadConfig()): Promise<void> {
+export async function resetDatabase(cfg: AppConfig): Promise<void> {
   const db = getPool(cfg);
   await db.query('DROP SCHEMA IF EXISTS annotation CASCADE');
   ready = null;
@@ -85,7 +85,8 @@ export async function closePool(): Promise<void> {
 }
 
 export async function withTx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await getPool().connect();
+  if (!pool) throw new Error('database pool is not initialised');
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const result = await fn(client);

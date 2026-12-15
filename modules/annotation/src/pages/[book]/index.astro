@@ -2,7 +2,7 @@
 import Shell from '../../layouts/Shell.astro';
 import { bookView } from '../../lib/view.ts';
 const bookId = Astro.params.book || '';
-const data = await bookView(bookId);
+const data = await bookView(bookId, Astro.locals.config);
 if (!data.book) return Astro.redirect('/');
 ---
 <Shell title={`${data.book.title} — Book Studio`} shell={data} crumbs={[{ href: '/', label: 'Books' }, { label: data.book.title }]}>

@@ -60,7 +60,7 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
 const user = { 'x-auth-request-user': 'jrcligny', 'x-auth-request-email': 'owner@example.com', 'x-annot-request': '1' };
 
 test.before(async () => {
-  await resetDatabase();
+  await resetDatabase(cfg);
 });
 
 test.after(async () => {
