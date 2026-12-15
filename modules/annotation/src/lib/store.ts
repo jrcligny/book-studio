@@ -44,7 +44,7 @@ export async function ensureRepo(client: pg.PoolClient, owner: string, name: str
   return found.rows[0];
 }
 
-function rowToProjection(row: Record<string, unknown>): Projection {
+export function projectionFromRow(row: Record<string, unknown>): Projection {
   return {
     annotationId: row.annotation_id as string,
     repoId: Number(row.repo_id),
@@ -136,7 +136,7 @@ export async function appendEvent(
         replayed: true,
         eventId: payload.event_id,
         seq: Number(existing.rows[0].seq),
-        annotation: rowToProjection(proj.rows[0]),
+        annotation: projectionFromRow(proj.rows[0]),
       };
     }
   }
@@ -149,7 +149,7 @@ export async function appendEvent(
   if (event.type !== 'created') {
     const locked = await client.query(`SELECT * FROM annotation.annotations WHERE annotation_id = $1 FOR UPDATE`, [event.annotation_id]);
     if (!locked.rowCount) throw new HttpError(404, 'not_found', 'annotation not found');
-    previous = rowToProjection(locked.rows[0]);
+    previous = projectionFromRow(locked.rows[0]);
     if (opts.expectedSeq != null && previous.lastSeq !== opts.expectedSeq) {
       throw new HttpError(409, 'conflict', `expected seq ${opts.expectedSeq}, current is ${previous.lastSeq}`);
     }
@@ -195,7 +195,7 @@ export function envelope(principal: Principal, type: string, annotationId: strin
 
 export async function getAnnotation(client: pg.PoolClient, id: string): Promise<Projection | null> {
   const res = await client.query(`SELECT * FROM annotation.annotations WHERE annotation_id = $1`, [id]);
-  return res.rowCount ? rowToProjection(res.rows[0]) : null;
+  return res.rowCount ? projectionFromRow(res.rows[0]) : null;
 }
 
 export interface ListFilter {
@@ -230,7 +230,7 @@ export async function listAnnotations(client: pg.PoolClient, filter: ListFilter)
     `SELECT * FROM annotation.annotations WHERE ${where.join(' AND ')} ORDER BY last_seq DESC LIMIT $${params.length}`,
     params,
   );
-  const rows = res.rows.map(rowToProjection);
+  const rows = res.rows.map(projectionFromRow);
   const extra = rows.length > filter.limit;
   const items = extra ? rows.slice(0, filter.limit) : rows;
   return { items, nextCursor: extra ? String(items[items.length - 1].lastSeq) : null };

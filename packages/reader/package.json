@@ -5,7 +5,8 @@
   "description": "Shared reader: Markdown → HTML rendering with a source map, glossary and cross-references, for the GitHub Pages site and the annotation tool",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./theme-toggle": "./web/components/reader/ThemeToggle.tsx"
   },
   "engines": {
     "node": ">=22.18"

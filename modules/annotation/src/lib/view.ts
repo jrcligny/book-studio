@@ -3,7 +3,7 @@ import { locateQuote, type Quote } from '@book-studio/anchoring';
 import { mirrorOf, readSource, treeAt } from './books.ts';
 import { config as loadConfig } from './config.ts';
 import { ensureReady, withTx } from './db.ts';
-import { eventsFor, getAnnotation, listAnnotations, type Projection } from './store.ts';
+import { ensureRepo, eventsFor, getAnnotation, listAnnotations, type Projection } from './store.ts';
 import { repoStatus } from './reconcile.ts';
 import { publicAnnotation } from './http.ts';
 
@@ -124,7 +124,6 @@ export async function chapterView(bookId: string, piece: string) {
   rendered.sourceMap.source = sourcePath;
   const categories = getCategories(bookId, treeAt(cfg, sha));
   const anns = await withTx(async (c) => {
-    const { ensureRepo } = await import('./store.ts');
     const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
     const page = await listAnnotations(c, { repoId: repo.id, chapter: sourcePath, limit: 200 });
     return page.items;
