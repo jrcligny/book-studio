@@ -60,6 +60,8 @@ Optional, empty unless you need them:
 | `BOOKS_NAME` | Default `ai-generated-books` |
 | `BOOKS_DEPLOY_KEY` | Path or PEM of a read-only deploy key. Not used for the public HTTPS remote. |
 | `BOOKS_KNOWN_HOSTS` | Path or contents of `known_hosts` for an SSH remote. |
+| `AUTH_LOGOUT_URL` | Header link « Se déconnecter ». Proxy default: `https://auth.jrc-solutions.ovh/oauth2/sign_out?rd=https%3A%2F%2Fbook-studio.jrc-solutions.ovh%2F`. Unset in dev hides the link. |
+| `AUTH_LOGIN_URL` | « Se reconnecter avec GitHub » on the 401 page. Default `https://book-studio.jrc-solutions.ovh/`. The proxy redirects that request to GitHub. |
 | `DEV_AI_MODEL` | Label stored on MCP events. Not a credential. |
 | `ANNOT_INLINE_JOBS` | Default on. `0` does not start a worker. |
 | `ANNOT_CONTEXT_LINES`, `ANNOT_CONTEXT_MIN`, `ANNOT_CONTEXT_MAX`, `ANNOT_FUZZY_ACCEPT`, `ANNOT_AMBIGUITY_DELTA`, `ANNOT_SEARCH_WINDOW`, `ANNOT_W_QUOTE`, `ANNOT_W_CONTEXT`, `ANNOT_RENAME_SIMILARITY`, `ANNOT_SCOPE_GUARD_TOLERANCE` | Re-anchor thresholds. Unset keeps the spec defaults. |
@@ -76,6 +78,10 @@ Human login is **oauth2-proxy** at `auth.jrc-solutions.ovh`, GitHub login restri
 - `X-Auth-Request-Email`
 
 Traefik must overwrite those headers so a browser cannot supply them. The app allows only logins in `AUTH_ALLOWED_USERS`. Missing header: 401. Any other login: 403.
+
+A browser (`Accept` includes `text/html`) gets a French page in the same style as the oauth2-proxy templates (`Cache-Control: no-store`, no external assets, slate and indigo). 401 is titled « Session expirée » and its button is « Se reconnecter avec GitHub », linking to `AUTH_LOGIN_URL`. 403 is titled « Accès refusé » and its button is « Se déconnecter », linking to `AUTH_LOGOUT_URL`. The status, the error message, and the rejected login stay in a collapsed « Détails techniques ». `/api/*` and `/mcp` stay JSON even when the client accepts HTML. Any other `Accept` stays plain text. `/mcp` Bearer authentication is unchanged.
+
+Once signed in, the header shows the proxy login and a « Se déconnecter » link. The link is an ordinary anchor to `AUTH_LOGOUT_URL` (full-page navigation). In dev mode that link is hidden unless `AUTH_LOGOUT_URL` is set.
 
 Paths without the proxy header: `/healthz`, `/readyz`, and `/mcp`. Everything else, including `/api/v1/*` and the UI, requires the header. `/mcp` requires `Authorization: Bearer` and an API key of role `mcp`.
 

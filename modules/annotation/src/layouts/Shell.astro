@@ -1,6 +1,8 @@
 ---
 import '../styles/global.css';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { config } from '../lib/config.ts';
+import { renderSessionHeader, sessionChrome } from '../lib/session.ts';
 interface Crumb { href?: string; label: string }
 interface Props {
   title: string;
@@ -9,6 +11,7 @@ interface Props {
 }
 const { title, shell, crumbs = [] } = Astro.props;
 const { counts, shortSha, repo } = shell;
+const sessionHeader = renderSessionHeader(sessionChrome(Astro.request, config()));
 ---
 <!doctype html>
 <html lang="en">
@@ -29,19 +32,20 @@ const { counts, shortSha, repo } = shell;
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
-    <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/90 px-3 backdrop-blur md:px-4">
+    <header class="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur md:gap-3 md:px-4">
       <a href="/" class="flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight"><img src="/favicon.svg" alt="" class="size-6" /> Book Studio</a>
-      <nav class="flex items-center gap-1 overflow-x-auto text-sm">
-        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/">Reading</a>
-        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/triage">Triage <span class="badge">{counts.triage}</span></a>
-        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/verdicts">Verdicts <span class="badge">{counts.verdicts}</span></a>
-        <a class="rounded-md px-2 py-1 hover:bg-muted" href="/keys">Keys</a>
+      <nav class="flex min-w-0 items-center gap-1 overflow-x-auto text-sm">
+        <a class="whitespace-nowrap rounded-md px-2 py-1 hover:bg-muted" href="/">Reading</a>
+        <a class="whitespace-nowrap rounded-md px-2 py-1 hover:bg-muted" href="/triage">Triage <span class="badge">{counts.triage}</span></a>
+        <a class="whitespace-nowrap rounded-md px-2 py-1 hover:bg-muted" href="/verdicts">Verdicts <span class="badge">{counts.verdicts}</span></a>
+        <a class="whitespace-nowrap rounded-md px-2 py-1 hover:bg-muted" href="/keys">Keys</a>
       </nav>
-      <form class="mx-auto hidden w-full max-w-md md:block" action="/search" method="get">
+      <form class="mx-auto hidden min-w-0 max-w-md flex-1 md:block" action="/search" method="get">
         <input name="q" placeholder="Search the book…" class="h-8 w-full rounded-md border bg-background px-3 text-sm" />
       </form>
-      <span class="hidden items-center gap-1 rounded-full border px-2 py-1 font-mono text-xs text-muted-foreground sm:flex">{repo.default_branch} {shortSha}{repo.behind ? ' · behind' : ''}</span>
-      <ThemeToggle client:load />
+      <span class="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1 font-mono text-xs text-muted-foreground sm:flex">{repo.default_branch} {shortSha}{repo.behind ? ' · behind' : ''}</span>
+      <div class="contents" set:html={sessionHeader} />
+      <div class="shrink-0"><ThemeToggle client:load /></div>
     </header>
     {crumbs.length > 0 && (
       <div class="border-b px-4 py-2 text-sm text-muted-foreground">

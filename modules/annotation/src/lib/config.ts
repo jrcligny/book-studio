@@ -18,6 +18,13 @@ export interface AppConfig {
   allowedUsers: string[];
   /** Request header Traefik sets from oauth2-proxy. Default X-Auth-Request-User. */
   proxyUserHeader: string;
+  /**
+   * Full-page sign-out URL. Null hides the header link.
+   * Proxy mode defaults to oauth2-proxy; dev stays null unless AUTH_LOGOUT_URL is set.
+   */
+  logoutUrl: string | null;
+  /** « Se reconnecter avec GitHub » target on the 401 page. Default is the public site root. */
+  loginUrl: string;
   inlineJobs: boolean;
   cacheDir: string;
   thresholds: Thresholds;
@@ -29,6 +36,19 @@ function blank(value: string | undefined): string {
   return value?.trim() ?? '';
 }
 
+/** oauth2-proxy sign_out. `rd` is the public site root, already encoded. */
+export const DEFAULT_LOGOUT_URL =
+  'https://auth.jrc-solutions.ovh/oauth2/sign_out?rd=https%3A%2F%2Fbook-studio.jrc-solutions.ovh%2F';
+
+/** Public site root. oauth2-proxy redirects that navigation to GitHub. */
+export const DEFAULT_LOGIN_URL = 'https://book-studio.jrc-solutions.ovh/';
+
+function logoutUrlOf(env: NodeJS.ProcessEnv, authMode: string): string | null {
+  const explicit = blank(env.AUTH_LOGOUT_URL);
+  if (explicit) return explicit;
+  return authMode === 'proxy' ? DEFAULT_LOGOUT_URL : null;
+}
+
 /** Dev is the default only outside production. Production with no AUTH_MODE stays unconfigured. */
 function authModeOf(env: NodeJS.ProcessEnv, nodeEnv: string): string {
   const raw = blank(env.AUTH_MODE);
@@ -38,6 +58,7 @@ function authModeOf(env: NodeJS.ProcessEnv, nodeEnv: string): string {
 
 export function config(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = blank(env.NODE_ENV) || 'development';
+  const authMode = authModeOf(env, nodeEnv);
   return {
     databaseUrl: blank(env.DATABASE_URL) || (nodeEnv === 'production' ? '' : 'postgres://annot:annot@127.0.0.1:5432/annot'),
     booksPath: blank(env.BOOKS_PATH) || '/books',
@@ -47,7 +68,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): AppConfig {
     booksKnownHosts: blank(env.BOOKS_KNOWN_HOSTS) || undefined,
     booksOwner: blank(env.BOOKS_OWNER) || 'jrcligny',
     booksName: blank(env.BOOKS_NAME) || 'ai-generated-books',
-    authMode: authModeOf(env, nodeEnv),
+    authMode,
     nodeEnv,
     devActorId: blank(env.DEV_ACTOR_ID) || 'jrcligny',
     devEmail: blank(env.DEV_EMAIL) || 'jrcligny@localhost',
@@ -57,6 +78,8 @@ export function config(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean),
     proxyUserHeader: blank(env.AUTH_PROXY_USER_HEADER) || 'X-Auth-Request-User',
+    logoutUrl: logoutUrlOf(env, authMode),
+    loginUrl: blank(env.AUTH_LOGIN_URL) || DEFAULT_LOGIN_URL,
     inlineJobs: env.ANNOT_INLINE_JOBS !== '0',
     cacheDir: blank(env.ANNOT_CACHE) || '/tmp/book-studio-cache',
     thresholds: thresholdsFromEnv(env),

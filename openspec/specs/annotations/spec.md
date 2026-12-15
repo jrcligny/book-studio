@@ -145,6 +145,57 @@ In production the process MUST refuse to start unless `AUTH_MODE=proxy` and `AUT
 - **WHEN** a client calls the JSON API
 - **THEN** the service responds forbidden
 
+### Requirement: Header shows who is signed in
+The UI header MUST show the logged-in user beside a plain « Se déconnecter » link, a full-page navigation and not a scripted request. In proxy mode the link MUST use `AUTH_LOGOUT_URL`, defaulting to the oauth2-proxy sign-out URL. `AUTH_MODE=dev` MUST hide the link unless `AUTH_LOGOUT_URL` is set. The user MUST be the configured proxy header, or the dev actor in dev mode, and MUST be HTML-escaped.
+
+#### Scenario: Signed-in proxy user
+- **GIVEN** `AUTH_MODE=proxy` and a proxy user header
+- **WHEN** the header is rendered
+- **THEN** it shows that login and a « Se déconnecter » link to the logout URL
+
+#### Scenario: Dev mode without a logout URL
+- **GIVEN** `AUTH_MODE=dev` and no `AUTH_LOGOUT_URL`
+- **WHEN** the header is rendered
+- **THEN** it shows the dev actor
+- **AND** it has no sign-out link
+
+#### Scenario: Dev mode with a logout URL
+- **GIVEN** `AUTH_MODE=dev` and `AUTH_LOGOUT_URL` set
+- **WHEN** the header is rendered
+- **THEN** the sign-out link uses that URL
+
+#### Scenario: Login is escaped
+- **GIVEN** a proxy user header that contains HTML markup
+- **WHEN** the header is rendered
+- **THEN** the markup is escaped
+
+### Requirement: Browser auth failures are French HTML
+In proxy mode, Accept with `text/html` MUST return a self-contained French page, `Cache-Control: no-store`, and the JRC indigo palette. A missing user MUST be 401 « Session expirée » with « Se reconnecter avec GitHub » to `AUTH_LOGIN_URL` (default the site root). A user not allowlisted MUST be 403 « Accès refusé » with « Se déconnecter » to the logout URL. Status, message, and login MUST stay in collapsed « Détails techniques ». `/api/*`, `/mcp`, and non-HTML Accept MUST keep JSON or text.
+
+#### Scenario: Expired session in a browser
+- **GIVEN** `AUTH_MODE=proxy` and no proxy user header
+- **WHEN** a browser requests a page with `Accept: text/html`
+- **THEN** the response is 401 HTML titled « Session expirée »
+- **AND** « Se reconnecter avec GitHub » points at the login URL
+
+#### Scenario: Rejected login in a browser
+- **GIVEN** a proxy user who is not allowlisted
+- **WHEN** a browser requests a page with `Accept: text/html`
+- **THEN** the response is 403 HTML titled « Accès refusé »
+- **AND** the rejected login is escaped
+
+#### Scenario: API client accepts HTML
+- **GIVEN** no proxy user header
+- **WHEN** a client calls `/api/v1/whoami` with `Accept: text/html`
+- **THEN** the response stays JSON
+- **AND** it is not the French HTML page
+
+#### Scenario: Non-browser accept
+- **GIVEN** no proxy user header
+- **WHEN** a client requests a page without `text/html` in `Accept`
+- **THEN** the response is plain text
+- **AND** the status is 401
+
 ### Requirement: API keys for MCP and reconcile
 `/mcp` MUST require `Authorization: Bearer` with a key of role `mcp`. `POST /api/v1/reconcile` MUST accept a Bearer key of role `ci`. A missing, unknown, or revoked key MUST return 401. The service MUST store only the SHA-256 hash, a `bks_` prefix, the name, the role, and timestamps. The full key MUST be returned only at creation. A reviewer MAY create and revoke keys.
 
