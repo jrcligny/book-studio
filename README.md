@@ -137,7 +137,7 @@ npm run typecheck && npm run lint && npm run arch && npm test && npm run validat
 |---|---|
 | `npm run typecheck` | `tsc` on the whole repository (one strict `tsconfig.json`), plus `astro check` |
 | `npm run lint` | ESLint (length limits, code rules) |
-| `npm run arch` | dependency-cruiser: layer and package dependency rules |
+| `npm run arch` | dependency-cruiser: layer, module, and shared-kernel boundaries (every rule an error) |
 | `npm test` | unit and integration tests (needs Postgres 16) |
 | `npm run test:coverage` | annotation coverage, failing below 82 % of lines |
 | `npm run test:reader` | reader tests (`READER_ROOT` points at a books checkout) |

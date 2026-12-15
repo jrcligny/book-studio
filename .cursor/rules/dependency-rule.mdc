@@ -11,4 +11,6 @@ Follow the Dependency Rule in [AGENTS.md](../../AGENTS.md).
 - `infrastructure/` implements ports. `interface/` calls use cases and maps `DomainError` to HTTP.
 - `process.env` is read only in `config/`, once at startup.
 - `src/shared/anchoring` does not import `pg`, `astro`, `node:*`, or `#modules/reading`.
+- Other code imports `src/modules/reading` only through `#modules/reading`, `#modules/reading/server`, or `#modules/reading/browser`, and a shared kernel only through its `index.ts`.
+- The annotation `interface/` never reads files; page scripts import only `#modules/reading/browser`.
 - No `any` in `domain/` or `application/`. Functions stay within 40 lines and files within 300.

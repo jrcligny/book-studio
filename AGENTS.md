@@ -63,7 +63,18 @@ Dependencies point inward.
 - `compose.ts` is the only module under `src/` besides `infrastructure/` that may import `infrastructure/`.
 - `process.env` is read only in `config/`, once at startup, and the resulting object is passed in.
 
-`src/shared/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `#modules/reading`. Thresholds are arguments, not environment reads.
+`src/shared/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `#modules/reading`. Thresholds are arguments, not environment reads. `src/shared/git` takes its paths and environment as parameters and never changes `process.env`.
+
+Module and kernel boundaries:
+
+- Outside `src/modules/reading`, import it only through `#modules/reading` (pure), `#modules/reading/server` (adds the file loaders), or `#modules/reading/browser` (source-map helpers). Never `domain/` or `infrastructure/` directly.
+- Outside a shared kernel, import it only through its `index.ts` (`#shared/anchoring`, `#shared/git`). `src/shared` never imports `src/modules`.
+- `reading/domain/` has no file access (`node:*`, `yaml`, `infrastructure/`). `reading/index.ts` and `browser.ts` never reach the loaders.
+- The annotation `interface/` never reads files: no `fs`, no `#modules/reading/server`. Books come through the `BookCatalog` port from `compose.ts`.
+- Page scripts (`interface/scripts/`) import only other page scripts and `#modules/reading/browser`.
+- Every import resolves.
+
+dependency-cruiser (`npm run arch`, `.dependency-cruiser.cjs`) checks every rule above as an error.
 
 ## Code rules
 
