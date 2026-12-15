@@ -18,7 +18,7 @@
 - [x] 3.2 Move code into `src/modules`, `src/shared`, `src/config`, `src/compose.ts`; Dockerfile and entrypoint checked locally
 - [x] 3.3 Annotation interface reaches book files only through ports
 - [x] 3.4 `src/shared/git` takes its configuration as parameters and no longer changes `process.env`
-- [ ] 3.5 Split `reanchor.ts`
+- [x] 3.5 Split `reanchor.ts`
 - [ ] 3.6 `reading`: `domain/` and `infrastructure/`, `render` split by step
 - [ ] 3.7 dependency-cruiser boundaries, every rule an error
 - [ ] 3.8 One coverage gate; `deploy/workflows/ci.yml` updated
