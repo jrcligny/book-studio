@@ -13,7 +13,7 @@ export {
   takeContext,
   zoneRange,
 } from './text.ts';
-export { captureQuote, locateQuote, reanchor } from './reanchor.ts';
+export { captureQuote, locateQuote, reanchor } from './reanchor/index.ts';
 export type {
   AnchorKind,
   AnchorMethod,
@@ -27,4 +27,4 @@ export type {
   ReanchorInput,
   ReanchorResult,
   SectionAnchor,
-} from './reanchor.ts';
+} from './reanchor/index.ts';
