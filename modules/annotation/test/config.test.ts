@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertRuntime, config } from '../src/lib/config.ts';
+import { assertRuntime, config } from '../src/config/config.ts';
 
 const books = { BOOKS_PATH: '/books', DATABASE_URL: 'postgres://annot:annot@127.0.0.1:5432/annot' };
 

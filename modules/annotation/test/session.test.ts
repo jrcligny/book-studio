@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { DEFAULT_LOGIN_URL, DEFAULT_LOGOUT_URL, config } from '../src/lib/config.ts';
-import { HttpError } from '../src/lib/errors.ts';
-import { renderSessionHeader, sessionChrome, uiAuthFailure } from '../src/lib/session.ts';
+import { DEFAULT_LOGIN_URL, DEFAULT_LOGOUT_URL, config } from '../src/config/config.ts';
+import { HttpError } from '../src/interface/errors.ts';
+import { renderSessionHeader, sessionChrome, uiAuthFailure } from '../src/interface/session.ts';
 
 const LOGOUT = 'https://auth.jrc-solutions.ovh/oauth2/sign_out?rd=https%3A%2F%2Fbook-studio.jrc-solutions.ovh%2F';
 const LOGIN = 'https://book-studio.jrc-solutions.ovh/';
@@ -89,7 +89,7 @@ test('dev mode shows the dev actor and hides sign-out unless configured', () => 
 });
 
 test('the shell inserts the rendered session header', () => {
-  const shell = readFileSync(new URL('../src/layouts/Shell.astro', import.meta.url), 'utf8');
+  const shell = readFileSync(new URL('../src/interface/layouts/Shell.astro', import.meta.url), 'utf8');
   assert.match(shell, /renderSessionHeader\(sessionChrome\(Astro\.request, Astro\.locals\.config\)\)/);
   assert.match(shell, /<div class="contents" set:html=\{sessionHeader\} \/>/);
 });

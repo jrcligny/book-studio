@@ -1,0 +1,156 @@
+import type { AppConfig } from '../config/config.ts';
+import { authenticateApiKey, type ApiKeyRole } from '../compose.ts';
+import { DomainError, Forbidden, Unauthorized } from './errors.ts';
+
+export type { Actor, Principal, Role } from '../domain/principal.ts';
+import type { Principal, Role } from '../domain/principal.ts';
+export { authorize } from '../application/authorize.ts';
+
+export function devPrincipal(cfg: AppConfig, role: Role, channel: Principal['channel']): Principal {
+  if (role === 'reviewer' || role === 'viewer') {
+    return {
+      kind: 'human',
+      role,
+      channel,
+      actor: { kind: 'human', id: cfg.devActorId },
+      principal: cfg.devEmail,
+    };
+  }
+  if (role === 'notifier') {
+    return {
+      kind: 'service',
+      role,
+      channel: 'ci',
+      actor: { kind: 'service', id: 'gh-notify' },
+      principal: 'api-key:dev-gh-notify',
+    };
+  }
+  const name = role === 'ai-judge' ? 'grok-judge' : role === 'ai-reader' ? 'grok-reader' : 'grok-writer';
+  return {
+    kind: 'ai',
+    role,
+    channel: 'mcp',
+    actor: { kind: 'ai', id: name, model: cfg.devModel },
+    onBehalfOf: { kind: 'human', id: cfg.devActorId },
+    principal: `api-key:dev-${name}`,
+  };
+}
+
+function channelOf(url: URL): Principal['channel'] {
+  if (url.pathname === '/mcp') return 'mcp';
+  if (url.pathname === '/api/v1/reconcile') return 'ci';
+  return 'ui';
+}
+
+function bearerToken(request: Request): string | null {
+  const header = request.headers.get('authorization');
+  if (!header) return null;
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
+  return match ? match[1] : null;
+}
+
+function accountableHuman(cfg: AppConfig): string {
+  return cfg.allowedUsers[0] || cfg.devActorId;
+}
+
+function principalFromKey(cfg: AppConfig, role: ApiKeyRole, prefix: string, channel: Principal['channel']): Principal {
+  if (role === 'ci') {
+    return {
+      kind: 'service',
+      role: 'notifier',
+      channel,
+      actor: { kind: 'service', id: 'gh-notify' },
+      principal: `api-key:${prefix}`,
+    };
+  }
+  return {
+    kind: 'ai',
+    role: 'ai-writer',
+    channel,
+    actor: { kind: 'ai', id: 'grok-writer', model: cfg.devModel },
+    onBehalfOf: { kind: 'human', id: accountableHuman(cfg) },
+    principal: `api-key:${prefix}`,
+  };
+}
+
+/** Human identity from the header Traefik copies off oauth2-proxy. The app does not log the user in. */
+export function proxyPrincipal(request: Request, cfg: AppConfig, channel: Principal['channel']): Principal {
+  const user = (request.headers.get(cfg.proxyUserHeader) || '').trim().toLowerCase();
+  if (!user) throw new Unauthorized('missing proxy user');
+  if (!cfg.allowedUsers.includes(user)) throw new Forbidden('user is not allowlisted');
+  const email = (request.headers.get('x-auth-request-email') || '').trim().toLowerCase();
+  return {
+    kind: 'human',
+    role: 'reviewer',
+    channel,
+    actor: { kind: 'human', id: user },
+    principal: email || user,
+  };
+}
+
+export async function authenticate(request: Request, cfg: AppConfig): Promise<Principal> {
+  const url = new URL(request.url);
+  const channel = channelOf(url);
+  if (cfg.nodeEnv === 'production' && cfg.authMode !== 'proxy') {
+    throw new DomainError(500, 'misconfigured', 'production auth mode is not configured');
+  }
+  if (cfg.authMode === 'dev') {
+    if (cfg.nodeEnv === 'production') throw new DomainError(500, 'misconfigured', 'dev auth is refused in production');
+    const role = (request.headers.get('x-annot-dev-role') || (channel === 'mcp' ? 'ai-writer' : 'reviewer')) as Role;
+    const known: Role[] = ['reviewer', 'viewer', 'ai-reader', 'ai-judge', 'ai-writer', 'notifier'];
+    if (!known.includes(role)) throw new Forbidden('unknown dev role');
+    const principal = devPrincipal(cfg, role, channel === 'mcp' || role.startsWith('ai') ? 'mcp' : channel);
+    if (channel === 'mcp' && principal.kind === 'human') {
+      return {
+        kind: 'ai',
+        role: 'ai-writer',
+        channel: 'mcp',
+        actor: { kind: 'ai', id: `mcp:${cfg.devActorId}`, model: cfg.devModel },
+        onBehalfOf: { kind: 'human', id: cfg.devActorId },
+        principal: cfg.devEmail,
+      };
+    }
+    return principal;
+  }
+  if (cfg.authMode !== 'proxy') {
+    throw new DomainError(500, 'misconfigured', 'production auth mode is not configured');
+  }
+  if (cfg.allowedUsers.length === 0) throw new DomainError(500, 'misconfigured', 'AUTH_ALLOWED_USERS is empty');
+
+  if (channel === 'mcp') {
+    const token = bearerToken(request);
+    if (!token) throw new Unauthorized('missing api key');
+    const key = await authenticateApiKey(token, cfg);
+    if (key.role !== 'mcp') throw new Forbidden('api key role is not allowed on this route');
+    return principalFromKey(cfg, key.role, key.prefix, channel);
+  }
+
+  if (channel === 'ci' && request.headers.get('authorization')) {
+    const token = bearerToken(request);
+    if (!token) throw new Unauthorized('missing api key');
+    const key = await authenticateApiKey(token, cfg);
+    if (key.role !== 'ci') throw new Forbidden('api key role is not allowed on this route');
+    return principalFromKey(cfg, key.role, key.prefix, channel);
+  }
+
+  return proxyPrincipal(request, cfg, channel);
+}
+
+export function requireCsrf(request: Request, principal: Principal): void {
+  if (request.method === 'GET' || request.method === 'HEAD') return;
+  if (principal.kind !== 'human') return;
+  if (request.headers.get('x-annot-request') !== '1') {
+    throw new Forbidden('missing X-Annot-Request header');
+  }
+  const origin = request.headers.get('origin');
+  if (origin) {
+    const originHost = new URL(origin).host;
+    const hostHeader = request.headers.get('host');
+    const urlHost = new URL(request.url).host;
+    // Astro may rewrite request.url to the listen address (localhost) while the
+    // browser's Origin and Host stay on 127.0.0.1, or the reverse.
+    if (originHost !== hostHeader && originHost !== urlHost) {
+      throw new Forbidden('cross-origin request');
+    }
+  }
+}

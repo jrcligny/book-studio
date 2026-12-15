@@ -35,10 +35,10 @@ process.env.NODE_ENV = 'test';
 process.env.ANNOT_CACHE = cache;
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://annot:annot@127.0.0.1:5432/annot';
 
-const { handleRequest } = await import('../src/lib/http.ts');
-const { resetDatabase, closePool, getPool } = await import('../src/lib/db.ts');
-const { config } = await import('../src/lib/config.ts');
-const { clearTreeCache } = await import('../src/lib/books.ts');
+const { handleRequest } = await import('../src/interface/http.ts');
+const { resetDatabase, closePool, getPool } = await import('../src/infrastructure/db.ts');
+const { config } = await import('../src/config/config.ts');
+const { clearTreeCache } = await import('../src/infrastructure/books.ts');
 const cfg = config();
 
 let server: Server;

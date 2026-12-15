@@ -6,12 +6,12 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
-  srcDir: './src',
+  srcDir: './src/interface',
   trailingSlash: 'never',
   integrations: [react()],
   vite: {
     plugins: [tailwindcss()],
-    resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
+    resolve: { alias: { '@': new URL('./src/interface', import.meta.url).pathname } },
     ssr: { external: ['pg', 'jose'] },
     server: { fs: { allow: ['../..'] } },
   },

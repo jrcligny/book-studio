@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { devPrincipal, type Role } from '../src/lib/auth.ts';
-import { config } from '../src/lib/config.ts';
-import { errorBody, InvalidState, mapError, NotFound, requestIdOf } from '../src/lib/errors.ts';
+import { devPrincipal, type Role } from '../src/interface/auth.ts';
+import { config } from '../src/config/config.ts';
+import { errorBody, InvalidState, mapError, NotFound, requestIdOf } from '../src/interface/errors.ts';
 import { applyEvent, assertTransition } from '../src/domain/projection.ts';
 
 const lines = readFileSync(resolve(import.meta.dirname, '../../../docs/annotations/example.jsonl'), 'utf8')

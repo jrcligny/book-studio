@@ -65,10 +65,10 @@
 ## 10. Layering
 
 - [x] 10.1 `domain/` holds the projection, the state machine, and entities
-- [ ] 10.2 `application/` holds one use case per file, depending on ports
-- [ ] 10.3 `infrastructure/` holds Postgres, the git mirror, crypto, and filesystem
-- [ ] 10.4 `interface/` holds HTTP, MCP, Astro pages, and views; `config/` holds env loading
-- [ ] 10.5 One use-case group per pull request; tests stay green
+- [x] 10.2 `application/` holds one use case per file, depending on ports
+- [x] 10.3 `infrastructure/` holds Postgres, the git mirror, crypto, and filesystem
+- [x] 10.4 `interface/` holds HTTP, MCP, Astro pages, and views; `config/` holds env loading
+- [x] 10.5 One use-case group per pull request; tests stay green
 - [ ] 10.6 Every dependency-cruiser rule is an error
 - [x] 10.7 SQL is gone from pages and routes (the triage query, the shell counts, the keys page)
 
