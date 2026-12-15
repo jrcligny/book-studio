@@ -4,7 +4,7 @@
 
 Status: annotation MVP implemented in `modules/annotation`. Postgres is the source of truth. JSONL is an export, not the store.
 
-This spec is the behavioral contract of review remarks: events, projections, categories, identity, and the rule that humans decide. Decisions D1–D21 and the table layouts stay in [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md). The event shape is [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json). A sample export is [example.jsonl](../../../docs/annotations/example.jsonl). Anchors, reconcile, and MCP are separate specs and stay in sync with this one.
+This spec is the behavioral contract of review remarks: events, projections, categories, identity, and the rule that humans decide. Decisions D1–D21 are in [docs/adr/](../../../docs/adr/README.md) and indexed from [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §3.1. Table layouts stay in that spec. The event shape is [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json). A sample export is [example.jsonl](../../../docs/annotations/example.jsonl). Anchors, reconcile, and MCP are separate specs and stay in sync with this one.
 
 ## Requirements
 

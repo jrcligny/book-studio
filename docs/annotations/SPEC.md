@@ -1,6 +1,6 @@
 # Review annotations: specification
 
-Behavioral requirements that stay in sync with the code are the OpenSpec files [annotations](../../openspec/specs/annotations/spec.md), [anchoring](../../openspec/specs/anchoring/spec.md), [reconcile](../../openspec/specs/reconcile/spec.md), and [MCP](../../openspec/specs/mcp/spec.md). This document remains the architecture and decision record, including D1–D21 and §18. Where an older sentence and §18 disagree, §18 and the OpenSpec requirement describe what the code does.
+Behavioral requirements that stay in sync with the code are the OpenSpec files [annotations](../../openspec/specs/annotations/spec.md), [anchoring](../../openspec/specs/anchoring/spec.md), [reconcile](../../openspec/specs/reconcile/spec.md), and [MCP](../../openspec/specs/mcp/spec.md). This document remains the architecture record, including §18. Decisions D1–D21 are in [docs/adr/](../adr/README.md) and indexed in §3.1. Where an older sentence and §18 disagree, §18 and the OpenSpec requirement describe what the code does.
 
 Status: draft, schema version `1.0`. This document lives in `jrcligny/book-studio`. The annotation service it describes is not implemented yet. The reader library that today lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)) will move to `packages/reader` in this repository (decision, section 3.5). Until that move, only that library exists: the renderer, the source map, the category loader and the static category checks. This document defines the architecture, the data model, the rules and the integrations that the service must follow.
 
@@ -72,29 +72,31 @@ The books in this repository are AI-generated. Human review produces remarks on 
 
 ### 3.1 Decisions
 
-| # | Decision | Consequence |
+Decisions D1–D21 are recorded in [docs/adr/](../adr/README.md). This section is the index. Do not restate a decision here; link the ADR so a shorter spec cannot drop it.
+
+| # | Decision | Record |
 |---|---|---|
-| D1 | Postgres is the source of truth. | One append-only `events` table; all state is derived from it (section 4). |
-| D2 | JSONL is an export format only. | `annot export`, nightly snapshots, and `example.jsonl` as a sample (section 15). |
-| D3 | Annotations do not live in the book repository. | No `<book>/.annotations/`, no `merge=union`, no append-only CI step, no annotation commits, no journal renames. |
-| D4 | Hosting: **single-node k3s on an OVH VPS** (VPS-1 or VPS-2). | No Kubernetes ingress controller, no certificate manager, no public port (sections 13.1 and 13.3). |
-| D5 | **Exposure only through a Cloudflare Tunnel; no open port on the VPS.** | `cloudflared` runs in the cluster and connects outbound. The firewall is deny-all inbound (section 13.3). |
-| D6 | **Superseded 2026-12-14.** Human login is oauth2-proxy (GitHub, only `jrcligny`) in front of Traefik. Cloudflare Access is not used. | The app requires `AUTH_MODE=proxy` and `AUTH_ALLOWED_USERS`. `/mcp` and the reconcile Action use `bks_` API keys (section 14). |
-| D7 | The annotation module only **reads** the books repository. New default-branch commits are announced by a GitHub Action in that repository that calls `POST /api/v1/reconcile` with a Bearer API key of role `ci`. | A read-only deploy key remains optional for a private remote. There is no poller and no webhook. A lost notification is recovered only by the manual Reconcile now button (section 10). |
-| D8 | The default branch is the only baseline. | Annotations anchor to default-branch commits. Annotations on pull-request-only text are not supported (section 10.2). |
-| D9 | Humans decide. | Triage, resolution and reopening are human only. The AI proposes a verdict; a human validates it (section 11.6). |
-| D10 | The service never blocks a merge. | A new default-branch commit re-anchors open annotations and fills the triage queue (section 10). |
-| D11 | One renderer. | The reading view of the service is `packages/reader` in app mode, the same `render()` as the GitHub Pages site (reader SPEC §12). |
-| D12 | **An MCP server is the AI channel.** | Grok reads annotations, records verdicts and comments through MCP over Streamable HTTP, authenticated by Access (section 11.8). It does not resolve. |
-| D13 | Anchors are content-based hunks. | `exact` + `prefix` + `suffix` are authoritative; a stored position is an optional hint (section 5.1). |
-| D14 | **GitOps with Flux from one repository.** | The service repository holds the app, the Helm chart and the Flux manifests; images are built by GitHub Actions to GHCR; Flux image automation (`ImageRepository`, `ImagePolicy`, `ImageUpdateAutomation`) commits the new tag with a write deploy key scoped to this repository; secrets are SOPS + age (sections 3.5 and 13.2). |
-| D15 | Development from an iPad: Safari and GitHub Codespaces. | A devcontainer and a Postgres container; no local cluster (section 13.9). |
-| D16 | **Annotation and translation are separate modules.** | Separate Postgres schemas, events, UI routes and MCP tools. Neither module imports the other. They share only `packages/reader`, `packages/anchoring` and `packages/platform` (section 3.5). |
-| D17 | **Priority: reader, then annotation MVP, then export add-ons, then translation.** | Translation is specified and lives in this repository, but it is not the next thing to build (README, translation DESIGN §16, exports DESIGN §7). |
-| D18 | **Superseded 2026-12-14.** GitHub remains the identity provider, through oauth2-proxy rather than Cloudflare Access. The owner is the only allowlisted human. | Further people are extra entries in `AUTH_ALLOWED_USERS`. There is no one-time PIN and no Google IdP (section 14). |
-| D19 | **The reader is implemented in this repository, as `packages/reader`.** | The books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`. The code still lives in `tools/reader` there until the move is done (section 3.5). |
-| D20 | **Postgres is CloudNativePG on the VPS.** | A single instance, with the Barman plugin on an 8 GB VPS recommended; a 4 GB VPS with a nightly `pg_dump` remains the documented fallback (section 13.5). An OVH managed database is not chosen. |
-| D21 | **Merging a pull request on the books repository never resolves annotations automatically** (2026-12-08). | The owner always validates resolution in book-studio. The triage queue and the verdicts-to-validate view stay the primary validation surface. The AI never marks an annotation resolved. Discussion of the remark lives in the annotation's thread in book-studio, which may link the related pull request (`pr_url` and/or the PR number stored as `pr`). Pull-request review comments are not synced, and the service never writes to GitHub. A reconcile notification may include PR metadata (PR number, merge SHA, `merged_by`) for display only — “PR #N merged” next to the linked annotations and verdicts. It does not change status, and the service never reads pull-request text (sections 8.2, 10.3, 11.6). |
+| D1 | Postgres is the source of truth. | [ADR 0001](../adr/0001-postgres-source-of-truth.md) |
+| D2 | JSONL is an export format only. | [ADR 0002](../adr/0002-jsonl-export-only.md) |
+| D3 | Annotations do not live in the book repository. | [ADR 0003](../adr/0003-annotations-outside-the-book-repository.md) |
+| D4 | Hosting: single-node k3s on an OVH VPS. | [ADR 0004](../adr/0004-single-node-k3s.md) |
+| D5 | Exposure only through a Cloudflare Tunnel. | [ADR 0005](../adr/0005-cloudflare-tunnel.md) |
+| D6 | Superseded 2026-12-14. Human login is oauth2-proxy. | [ADR 0006](../adr/0006-oauth2-proxy.md) |
+| D7 | The annotation module only reads the books repository. | [ADR 0007](../adr/0007-read-only-books-repository.md) |
+| D8 | The default branch is the only baseline. | [ADR 0008](../adr/0008-default-branch-baseline.md) |
+| D9 | Humans decide. | [ADR 0009](../adr/0009-humans-decide.md) |
+| D10 | The service never blocks a merge. | [ADR 0010](../adr/0010-service-never-blocks-a-merge.md) |
+| D11 | One renderer. | [ADR 0011](../adr/0011-one-renderer.md) |
+| D12 | An MCP server is the AI channel. | [ADR 0012](../adr/0012-mcp-ai-channel.md) |
+| D13 | Anchors are content-based hunks. | [ADR 0013](../adr/0013-content-based-anchors.md) |
+| D14 | GitOps with Flux from one repository. | [ADR 0014](../adr/0014-gitops-with-flux.md) |
+| D15 | Development from an iPad: Safari and GitHub Codespaces. | [ADR 0015](../adr/0015-ipad-and-codespaces.md) |
+| D16 | Annotation and translation are separate modules. | [ADR 0016](../adr/0016-separate-annotation-and-translation.md) |
+| D17 | Priority: reader, then annotation MVP, then export add-ons, then translation. | [ADR 0017](../adr/0017-priority-order.md) |
+| D18 | Superseded 2026-12-14. GitHub identity through oauth2-proxy. | [ADR 0018](../adr/0018-github-identity-via-proxy.md) |
+| D19 | The reader is implemented in this repository, as `packages/reader`. | [ADR 0019](../adr/0019-reader-in-this-repository.md) |
+| D20 | Postgres is CloudNativePG on the VPS. | [ADR 0020](../adr/0020-cloudnativepg.md) |
+| D21 | Merging a pull request never resolves annotations automatically. | [ADR 0021](../adr/0021-merge-never-resolves.md) |
 
 Why not keep JSONL in the repository (the previous design): the journals needed `merge=union` plus conflict rules between branches, a CI that re-anchored and pushed commits, a squash-merge workaround with a post-merge job, comments public with the repository, and no way to query. A database removes those problems.
 

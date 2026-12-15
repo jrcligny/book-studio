@@ -22,7 +22,7 @@ Language: the specifications, the schema and all technical documentation are in 
 
 ## Specifications
 
-[`openspec/specs/`](openspec/specs) is the behavioral source of truth, in [OpenSpec](https://github.com/Fission-AI/OpenSpec) form (`## Purpose`, `### Requirement:`, `#### Scenario:` with `GIVEN` / `WHEN` / `THEN`). A change to behavior updates the matching requirement and the code in the same pull request. `docs/` stays the architecture and decision record (D1–D21, schemas, designs) and is cross-linked from each spec so a shorter requirement does not drop a decision.
+[`openspec/specs/`](openspec/specs) is the behavioral source of truth, in [OpenSpec](https://github.com/Fission-AI/OpenSpec) form (`## Purpose`, `### Requirement:`, `#### Scenario:` with `GIVEN` / `WHEN` / `THEN`). A change to behavior updates the matching requirement and the code in the same pull request. `docs/` stays the architecture record. Decisions D1–D21 are in [`docs/adr/`](docs/adr/README.md) and indexed from the annotation spec §3.1, so a shorter requirement does not drop a decision.
 
 | Domain | What it contracts | Code |
 |---|---|---|
@@ -39,7 +39,7 @@ Proposed edits live in [`openspec/changes/`](openspec/changes) until they are ar
 ## Documents
 
 - [Reader specification](docs/reader/SPEC.md)
-- [Annotation service specification](docs/annotations/SPEC.md) (decisions D1–D21, §18)
+- [Annotation service specification](docs/annotations/SPEC.md) (§18; decisions D1–D21 are in [docs/adr/](docs/adr/README.md))
 - [Event schema](docs/annotations/annotation-event.schema.json) and [sample export](docs/annotations/example.jsonl)
 - [Translation design](docs/translation/DESIGN.md) (later phase)
 - [Exports design](docs/exports/DESIGN.md) (PDF, cheat sheets and other add-ons)

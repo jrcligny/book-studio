@@ -1,0 +1,67 @@
+# Book Studio
+
+Instructions for any coding agent working in this repository. `CLAUDE.md`, `.cursor/rules/`, and `.github/copilot-instructions.md` point here. When they disagree with this file, this file wins.
+
+## Repository map
+
+```text
+book-studio/
+  packages/reader/       @jrcligny/reader — Markdown renderer, source map, site shell
+  packages/anchoring/    content anchors (exact, prefix, suffix, fuzzy hunk, triage)
+  packages/platform/     ULID, event schema, canonical JSONL, read-only git mirror
+  modules/annotation/    Astro SSR UI, JSON API, MCP server (schema annotation)
+  site/                  GitHub Pages site generated from openspec/ and docs/
+  fixtures/books/        tiny book used by annotation tests
+  openspec/specs/        behavioral source of truth
+  openspec/changes/      in-flight OpenSpec changes
+  docs/annotations/      architecture narrative, event schema, example.jsonl
+  docs/adr/              decisions D1–D21
+  docs/deploy/           Coolify production notes
+  deploy/workflows/      CI and Pages workflows (copied into .github/workflows by hand)
+  deploy/                entrypoint used by the production image
+```
+
+`modules/annotation/src/lib/` is the service today. The target layout (domain, application, ports, infrastructure, interface, config) is [openspec/changes/clean-architecture/design.md](openspec/changes/clean-architecture/design.md). New code follows that layout. Do not add another grab-bag module under `lib/`.
+
+The books stay in `jrcligny/ai-generated-books`. This repo does not contain them.
+
+## Non-negotiable rules
+
+- **Specs stay in sync.** A behavior change updates `openspec/specs/*` and, when the annotation contract is involved, `docs/annotations/SPEC.md` in the same pull request. Run `npm run validate:specs`.
+- **Never write `.github/workflows/`.** The token has no workflow scope. Edit `deploy/workflows/` and say in the PR that the owner copies the file by hand.
+- **UI.** shadcn/ui, light and dark mode. Accent is ink, slate, and blue. Never green, emerald, or lime.
+- **The AI never marks an annotation resolved.** `resolved`, `reopened`, `triaged`, and `recategorized` are human-only. An AI may comment and record a verdict.
+- **The service never writes to GitHub.** Git access is read-only. No GitHub API, no Octokit, no `api.github.com`, no `git push`.
+
+`main` auto-deploys to production through Coolify. Every merge must be safe: tests green, no auth or startup regression.
+
+## Dependency Rule
+
+Dependencies point inward.
+
+- `domain/` is pure. It does not import `pg`, `astro`, `node:*`, `process.env`, or `HttpError`.
+- `application/` depends only on `domain/` and on ports.
+- `infrastructure/` implements the ports (Postgres, git mirror, crypto, filesystem).
+- `interface/` (REST, MCP, Astro pages and views) calls use cases and maps `DomainError` to HTTP.
+- `process.env` is read only in `config/`, once at startup, and the resulting object is passed in.
+
+`packages/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `@jrcligny/reader`. Thresholds are arguments, not environment reads.
+
+## Code rules
+
+- Functions are at most 40 lines. Files are at most 300 lines.
+- Errors are typed (`DomainError` and its subclasses). Do not throw `new Error('invalid_state: ...')` and parse the string later.
+- No `any` in `domain/` or `application/`.
+- One use case per file. Routes do not embed SQL.
+
+## Before pushing
+
+```bash
+npm run typecheck && npm run lint && npm run arch && npm test && npm run validate:specs
+```
+
+`npm test` needs Postgres 16 (`postgres://annot:annot@127.0.0.1:5432/annot`). `typecheck`, `lint`, and `arch` arrive with the clean-architecture change; until those scripts exist, run `npm test` and `npm run validate:specs`.
+
+## Decisions
+
+D1–D21 live in [docs/adr/](docs/adr/README.md). `docs/annotations/SPEC.md` §3.1 is the index. Do not drop a decision by shortening a spec: link the ADR.
