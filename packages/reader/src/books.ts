@@ -113,7 +113,6 @@ export function loadReaderConfig(root: string, dir: string): ReaderConfig {
   const p = join(root, dir, 'reader.yml');
   const user = existsSync(p) ? YAML.parse(readFileSync(p, 'utf8')) ?? {} : {};
   return {
-    glossary_link_density: user.glossary_link_density ?? 'chapter',
     crossrefs: user.crossrefs ?? true,
     callouts: { ...DEFAULT_CALLOUTS, ...(user.callouts ?? {}) },
   };

@@ -6,7 +6,7 @@ Instructions for any coding agent working in this repository. `CLAUDE.md`, `.cur
 
 ```text
 book-studio/
-  packages/reader/       @jrcligny/reader — Markdown renderer, source map, site shell
+  packages/reader/       @jrcligny/reader — Markdown renderer, source map, book configuration
   packages/anchoring/    content anchors (exact, prefix, suffix, fuzzy hunk, triage)
   packages/platform/     ULID, event schema, canonical JSONL, read-only git mirror
   modules/annotation/    Astro SSR UI, JSON API, MCP server (schema annotation)

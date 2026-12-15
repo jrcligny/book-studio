@@ -15,10 +15,8 @@ for (const p of pages) {
   test(`fidélité texte rendu = slice du .md : ${p.path}`, () => {
     const r = render(read(p.path), {
       path: p.path,
-      glossary: p.glossary?.entries,
       crossref: (q) => `#${q.type}-${q.key}`,
       resolveLink: (h) => `/x/${h}`,
-      isGlossaryPage: p.chapter.kind === 'glossary',
     });
     const texts = blockTexts(r.html);
     assert.equal(texts.size, r.sourceMap.blocks.length, 'block count');

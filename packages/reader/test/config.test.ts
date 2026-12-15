@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, cpSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { classify, bookFromReadme, compareBookWithReadme, loadBook, listBooks } from '../src/books.ts';
 import { resolveCategories, getCategories, PROTECTED_CATEGORIES } from '../src/categories.ts';
-import { runChecks } from '../src/checks.ts';
 import { CORPUS, ROOT } from './helpers.ts';
 
 test('classify: English role-based slugs', () => {
@@ -26,8 +25,11 @@ test('README: planned chapters come from the « À venir » table, before the ba
   assert.equal(bookFromReadme(ROOT, 'construire-agent-conversationnel').caption_style, 'dash');
 });
 
-test('CI checks pass on the repository', () => {
-  for (const r of runChecks(ROOT)) assert.deepEqual(r.errors, [], r.name);
+test('every book.yml agrees with its README and every category file resolves', () => {
+  for (const b of listBooks(ROOT)) {
+    assert.deepEqual(compareBookWithReadme(ROOT, b.dir), [], b.dir);
+    if (existsSync(join(ROOT, 'annotations', 'categories.base.yml'))) assert.ok(getCategories(b.id, ROOT).length >= 3, b.id);
+  }
 });
 
 test('books.yml and book.yml are read when present', () => {
@@ -77,8 +79,10 @@ test('categories: structure, fact_check and example cannot be removed (SPEC §6.
 });
 
 test('categories resolved per book in the repository', { skip: !CORPUS }, () => {
-  const ml = getCategories('fondamentaux-machine-learning', ROOT);
-  assert.ok(ml.some((c) => c.id === 'math') && ml.some((c) => c.id === 'style'));
-  for (const c of ml) assert.ok(/^[A-Z]/.test(c.label) && c.label_fr, `${c.id}: English label + label_fr`);
-  assert.ok(!getCategories('construire-coding-agent', ROOT).some((c) => c.id === 'math'));
+  for (const b of listBooks(ROOT)) {
+    const list = getCategories(b.id, ROOT);
+    for (const id of PROTECTED_CATEGORIES) assert.ok(list.some((c) => c.id === id), `${b.id}: ${id}`);
+    for (const c of list) assert.ok(/^[A-Z]/.test(c.label) && c.label_fr, `${c.id}: English label + label_fr`);
+    for (const rejected of ['workshop', 'listing', 'math']) assert.ok(!list.some((c) => c.id === rejected), `${b.id}: ${rejected}`);
+  }
 });

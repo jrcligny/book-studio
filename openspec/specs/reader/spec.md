@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Status: implemented in `packages/reader` (`@jrcligny/reader`).
+Status: implemented in `packages/reader`, used by the annotation app.
 
-The reader is the one Markdown renderer and static site shell shared by the public GitHub Pages site of the books and by the annotation reading view. It maps every displayed character of an annotatable block back to the normalised Markdown source, and it never stores annotations. Architecture, URLs, and the package contract are in [docs/reader/SPEC.md](../../../docs/reader/SPEC.md). Decisions to keep the code in this repository are D11 and D19 in [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §3.1 and §16 of the reader spec.
+The reader is the one Markdown renderer of book-studio. It renders a chapter for the annotation reading view, maps every displayed character of an annotatable block back to the normalised Markdown source, loads the book structure, and resolves annotation categories. It never stores annotations. The details are in [docs/reader/SPEC.md](../../../docs/reader/SPEC.md); decisions are D11, D19, D22, and D23 in [docs/adr](../../../docs/adr/README.md).
 
 ## Requirements
 
@@ -55,18 +55,13 @@ A DOM selection SHALL be converted to block offsets and then to a source range i
 - **THEN** the quote includes the Markdown emphasis markers
 - **AND** the result reports both UTF-16 and code-point offsets
 
-### Requirement: Book configuration
-The reader SHALL load `books.yml`, `book.yml`, `glossary.yml`, and optional `reader.yml`. Unknown YAML keys MUST be ignored. `check` MUST fail when `book.yml` disagrees with the book README, when a written file is missing, or when the glossary page differs from the page generated from `glossary.yml`.
-
-#### Scenario: Missing written chapter
-- **GIVEN** a `book.yml` entry with status `written` whose file is absent
-- **WHEN** `check` runs
-- **THEN** the command fails
+### Requirement: Book structure
+The reader SHALL load `books.yml`, `<book>/book.yml`, and optional `<book>/reader.yml`. When `book.yml` is absent, the structure SHALL come from the book README. Unknown YAML keys MUST be ignored. A piece's id SHALL be its URL segment in the annotation app.
 
 #### Scenario: Piece id is the URL
 - **GIVEN** a piece whose id is `chapter-2`
-- **WHEN** the site builds links
-- **THEN** the page URL uses `chapter-2`
+- **WHEN** the annotation app links to it
+- **THEN** the URL uses `chapter-2`
 - **AND** renaming the Markdown file does not change the URL unless the id changes
 
 ### Requirement: Category resolution
@@ -83,22 +78,8 @@ The reader SHALL load `books.yml`, `book.yml`, `glossary.yml`, and optional `rea
 - **WHEN** categories are loaded
 - **THEN** the base list is returned unchanged
 
-### Requirement: Glossary linking
-Glossary matches SHALL be longest-match, per text node, outside headings, code, links, captions, Mermaid sources, and the glossary page. Default density MUST link the first occurrence of each entry on the page. `link: never` MUST NOT link. A `see` entry MUST link to its target.
-
-#### Scenario: Longer term wins
-- **GIVEN** glossary entries for a short term and a longer phrase that contains it
-- **WHEN** the phrase occurs in a paragraph
-- **THEN** only the longer phrase is linked
-- **AND** the links do not nest
-
-#### Scenario: Tooltip without JavaScript
-- **GIVEN** a glossary link in the article
-- **WHEN** the page is read without JavaScript
-- **THEN** the link still leads to the glossary entry
-
 ### Requirement: English chrome and themes
-Site chrome MUST be English, with `lang="en"` on the document and the book language on book content. The theme MUST be light, dark, or system, stored as `reader-theme`, and applied before first paint. Book content inside chrome SHALL carry the book's language.
+Annotation app chrome MUST be English, with `lang="en"` on the document and the book language on book content. The theme MUST be light, dark, or system, stored as `reader-theme`, and applied before first paint.
 
 #### Scenario: No theme flash
 - **GIVEN** a stored theme of dark
@@ -119,26 +100,8 @@ Key callouts MUST be amber and tip callouts MUST be blue, in the light theme and
 - **WHEN** the page is shown in either theme
 - **THEN** the key hue is amber and the tip hue is blue
 
-### Requirement: Static site does not ship annotation data
-The public static build MUST NOT import annotation islands or embed annotation records. Endpoints for a piece SHALL include `page.json` with the source map. Search MUST index only the book article, in French.
-
-#### Scenario: Public build has no annotation payload
-- **GIVEN** the static site build
-- **WHEN** its output is inspected
-- **THEN** it contains no annotation events
-- **AND** the article markup is still the shared renderer output
-
-### Requirement: Published package contract
-The library export SHALL include `render`, source-map conversions, `normalizeSource`, the loaders, and `buildSiteModel`. It MUST NOT export journal checks or the CLI. Until 1.0 a minor MAY be breaking. After 1.0 a break of `render()`, `SourceMap.version`, or the run invariant MUST be a major bump.
-
-#### Scenario: Service pins a version
-- **GIVEN** the annotation module depending on `@jrcligny/reader`
-- **WHEN** the reader changes the source-map run invariant
-- **THEN** that change is a major version after 1.0
-- **AND** the module adopts it by upgrading its pinned version
-
 ## Related
 
 - Architecture and the full contract: [docs/reader/SPEC.md](../../../docs/reader/SPEC.md)
 - How annotations use the source map: [anchoring](../anchoring/spec.md) and [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §5
-- Download links the reader will show once artifacts exist: [exports](../exports/spec.md)
+- Export add-ons that reuse the renderer: [exports](../exports/spec.md)
