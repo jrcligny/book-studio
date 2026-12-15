@@ -19,8 +19,8 @@ module.exports = {
     },
     {
       name: 'anchoring-no-reader',
-      severity: 'warn',
-      comment: 'Known violation: normalizeSource still comes from @jrcligny/reader. Becomes an error when anchoring is standalone.',
+      severity: 'error',
+      comment: 'Anchoring must not import @jrcligny/reader. normalizeSource lives here.',
       from: { path: '^packages/anchoring/' },
       to: {
         path: [

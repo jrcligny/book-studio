@@ -1,6 +1,7 @@
-import { normalizeSource } from '@jrcligny/reader';
-
-export { normalizeSource };
+/** Reference-text normalisation (annotation SPEC §5.2): LF line endings, then NFC. */
+export function normalizeSource(src: string): string {
+  return src.replace(/\r\n?/g, '\n').normalize('NFC');
+}
 
 /** Code points of a string. Indexing in this package is in code points, not UTF-16. */
 export function cps(s: string): string[] {

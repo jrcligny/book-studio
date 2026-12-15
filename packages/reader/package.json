@@ -24,6 +24,7 @@
     "gen-glossary": "node src/cli/gen-glossary.ts"
   },
   "dependencies": {
+    "@book-studio/anchoring": "*",
     "@astrojs/react": "^7.1.9",
     "@fontsource-variable/geist": "^5.3.0",
     "@tailwindcss/typography": "^0.5.20",

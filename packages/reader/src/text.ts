@@ -1,10 +1,7 @@
 // Shared text utilities: normalisation, slugs, French plurals.
 import GithubSlugger, { slug as githubSlug } from 'github-slugger';
 
-/** Reference-text normalisation (annotation SPEC §5.2): LF line endings + NFC. */
-export function normalizeSource(src: string): string {
-  return src.replace(/\r\n?/g, '\n').normalize('NFC');
-}
+export { normalizeSource } from '@book-studio/anchoring';
 
 /** GitHub-compatible slug (no de-duplication). */
 export function slug(text: string): string {
