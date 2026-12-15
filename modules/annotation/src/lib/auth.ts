@@ -1,5 +1,5 @@
 import { config as loadConfig, type AppConfig } from './config.ts';
-import { HttpError } from './errors.ts';
+import { DomainError, Forbidden, Unauthorized } from './errors.ts';
 import { authenticateApiKey, type ApiKeyRole } from './keys.ts';
 
 export type Role = 'reviewer' | 'viewer' | 'ai-reader' | 'ai-judge' | 'ai-writer' | 'notifier';
@@ -92,8 +92,8 @@ function principalFromKey(cfg: AppConfig, role: ApiKeyRole, prefix: string, chan
 /** Human identity from the header Traefik copies off oauth2-proxy. The app does not log the user in. */
 export function proxyPrincipal(request: Request, cfg: AppConfig, channel: Principal['channel']): Principal {
   const user = (request.headers.get(cfg.proxyUserHeader) || '').trim().toLowerCase();
-  if (!user) throw new HttpError(401, 'unauthorized', 'missing proxy user');
-  if (!cfg.allowedUsers.includes(user)) throw new HttpError(403, 'forbidden', 'user is not allowlisted');
+  if (!user) throw new Unauthorized('missing proxy user');
+  if (!cfg.allowedUsers.includes(user)) throw new Forbidden('user is not allowlisted');
   const email = (request.headers.get('x-auth-request-email') || '').trim().toLowerCase();
   return {
     kind: 'human',
@@ -108,13 +108,13 @@ export async function authenticate(request: Request, cfg: AppConfig = loadConfig
   const url = new URL(request.url);
   const channel = channelOf(url);
   if (cfg.nodeEnv === 'production' && cfg.authMode !== 'proxy') {
-    throw new HttpError(500, 'misconfigured', 'production auth mode is not configured');
+    throw new DomainError(500, 'misconfigured', 'production auth mode is not configured');
   }
   if (cfg.authMode === 'dev') {
-    if (cfg.nodeEnv === 'production') throw new HttpError(500, 'misconfigured', 'dev auth is refused in production');
+    if (cfg.nodeEnv === 'production') throw new DomainError(500, 'misconfigured', 'dev auth is refused in production');
     const role = (request.headers.get('x-annot-dev-role') || (channel === 'mcp' ? 'ai-writer' : 'reviewer')) as Role;
     const known: Role[] = ['reviewer', 'viewer', 'ai-reader', 'ai-judge', 'ai-writer', 'notifier'];
-    if (!known.includes(role)) throw new HttpError(403, 'forbidden', 'unknown dev role');
+    if (!known.includes(role)) throw new Forbidden('unknown dev role');
     const principal = devPrincipal(cfg, role, channel === 'mcp' || role.startsWith('ai') ? 'mcp' : channel);
     if (channel === 'mcp' && principal.kind === 'human') {
       return {
@@ -129,23 +129,23 @@ export async function authenticate(request: Request, cfg: AppConfig = loadConfig
     return principal;
   }
   if (cfg.authMode !== 'proxy') {
-    throw new HttpError(500, 'misconfigured', 'production auth mode is not configured');
+    throw new DomainError(500, 'misconfigured', 'production auth mode is not configured');
   }
-  if (cfg.allowedUsers.length === 0) throw new HttpError(500, 'misconfigured', 'AUTH_ALLOWED_USERS is empty');
+  if (cfg.allowedUsers.length === 0) throw new DomainError(500, 'misconfigured', 'AUTH_ALLOWED_USERS is empty');
 
   if (channel === 'mcp') {
     const token = bearerToken(request);
-    if (!token) throw new HttpError(401, 'unauthorized', 'missing api key');
+    if (!token) throw new Unauthorized('missing api key');
     const key = await authenticateApiKey(token, cfg);
-    if (key.role !== 'mcp') throw new HttpError(403, 'forbidden', 'api key role is not allowed on this route');
+    if (key.role !== 'mcp') throw new Forbidden('api key role is not allowed on this route');
     return principalFromKey(cfg, key.role, key.prefix, channel);
   }
 
   if (channel === 'ci' && request.headers.get('authorization')) {
     const token = bearerToken(request);
-    if (!token) throw new HttpError(401, 'unauthorized', 'missing api key');
+    if (!token) throw new Unauthorized('missing api key');
     const key = await authenticateApiKey(token, cfg);
-    if (key.role !== 'ci') throw new HttpError(403, 'forbidden', 'api key role is not allowed on this route');
+    if (key.role !== 'ci') throw new Forbidden('api key role is not allowed on this route');
     return principalFromKey(cfg, key.role, key.prefix, channel);
   }
 
@@ -155,49 +155,49 @@ export async function authenticate(request: Request, cfg: AppConfig = loadConfig
 export function authorize(principal: Principal, action: string): void {
   const role = principal.role;
   if (action === 'read') {
-    if (role === 'notifier') throw new HttpError(403, 'forbidden', 'notifier cannot read annotations');
+    if (role === 'notifier') throw new Forbidden('notifier cannot read annotations');
     return;
   }
   if (action === 'export') {
-    if (role === 'viewer' || role === 'notifier') throw new HttpError(403, 'forbidden', 'export is not allowed');
+    if (role === 'viewer' || role === 'notifier') throw new Forbidden('export is not allowed');
     return;
   }
   if (action === 'reconcile') {
     if (role === 'reviewer' || role === 'notifier') return;
-    throw new HttpError(403, 'forbidden', 'reconcile is not allowed');
+    throw new Forbidden('reconcile is not allowed');
   }
   if (action === 'manage_keys') {
     if (role === 'reviewer') return;
-    throw new HttpError(403, 'forbidden', 'only a reviewer manages API keys');
+    throw new Forbidden('only a reviewer manages API keys');
   }
   if (action === 'created') {
     if (role === 'reviewer') return;
-    throw new HttpError(403, 'forbidden', 'only a reviewer creates annotations in the MVP');
+    throw new Forbidden('only a reviewer creates annotations in the MVP');
   }
   if (action === 'commented' || action === 'verdict') {
     if (role === 'reviewer' || role === 'ai-judge' || role === 'ai-writer') return;
-    throw new HttpError(403, 'forbidden', 'comment is not allowed');
+    throw new Forbidden('comment is not allowed');
   }
   if (action === 'start_batch' || action === 'status_changed') {
     if (role === 'reviewer' || role === 'ai-writer') return;
-    throw new HttpError(403, 'forbidden', 'batch start is not allowed');
+    throw new Forbidden('batch start is not allowed');
   }
   if (HUMAN_WRITE.has(action) && ['resolved', 'reopened', 'triaged', 'recategorized'].includes(action)) {
     if (role === 'reviewer') return;
-    throw new HttpError(403, 'forbidden', 'only a human reviewer can do that');
+    throw new Forbidden('only a human reviewer can do that');
   }
   if (action === 'reanchored') {
     if (role === 'reviewer') return;
-    throw new HttpError(403, 'forbidden', 'manual re-anchor is human only');
+    throw new Forbidden('manual re-anchor is human only');
   }
-  throw new HttpError(403, 'forbidden', `not allowed: ${action}`);
+  throw new Forbidden(`not allowed: ${action}`);
 }
 
 export function requireCsrf(request: Request, principal: Principal): void {
   if (request.method === 'GET' || request.method === 'HEAD') return;
   if (principal.kind !== 'human') return;
   if (request.headers.get('x-annot-request') !== '1') {
-    throw new HttpError(403, 'forbidden', 'missing X-Annot-Request header');
+    throw new Forbidden('missing X-Annot-Request header');
   }
   const origin = request.headers.get('origin');
   if (origin) {
@@ -207,7 +207,7 @@ export function requireCsrf(request: Request, principal: Principal): void {
     // Astro may rewrite request.url to the listen address (localhost) while the
     // browser's Origin and Host stay on 127.0.0.1, or the reverse.
     if (originHost !== hostHeader && originHost !== urlHost) {
-      throw new HttpError(403, 'forbidden', 'cross-origin request');
+      throw new Forbidden('cross-origin request');
     }
   }
 }

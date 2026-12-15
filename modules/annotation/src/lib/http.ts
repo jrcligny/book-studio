@@ -1,7 +1,7 @@
 import { config as loadConfig, type AppConfig } from './config.ts';
 import { authenticate, authorize, requireCsrf, type Principal } from './auth.ts';
 import { ensureReady, getPool, withTx } from './db.ts';
-import { HttpError, httpError } from './errors.ts';
+import { errorBody, HttpError, mapError, NotFound, requestIdOf, Validation } from './errors.ts';
 import { createAnnotation, postEvent, recordVerdict, startBatch } from './actions.ts';
 import { createApiKey, listApiKeys, revokeApiKey } from './keys.ts';
 import { reconcile, repoStatus } from './reconcile.ts';
@@ -101,8 +101,8 @@ export async function handleRequest(request: Request, cfg: AppConfig = loadConfi
     requireCsrf(request, principal);
     return await route(request, url, principal, cfg);
   } catch (err) {
-    const mapped = httpError(err);
-    return json({ error: { code: mapped.code, message: mapped.message } }, mapped.status);
+    const mapped = mapError(err, requestIdOf(request.headers.get('x-request-id')));
+    return json(errorBody(mapped), mapped.status);
   }
 }
 
@@ -232,7 +232,7 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
   if (one && request.method === 'GET') {
     authorize(principal, 'read');
     const ann = await withTx((c) => getAnnotation(c, decodeURIComponent(one[1])));
-    if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
+    if (!ann) throw new NotFound('annotation not found');
     return json({ annotation: publicAnnotation(ann) });
   }
   const ev = path.match(/^\/api\/v1\/annotations\/([^/]+)\/events$/);
@@ -241,7 +241,7 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
     const id = decodeURIComponent(ev[1]);
     const events = await withTx(async (c) => {
       const ann = await getAnnotation(c, id);
-      if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
+      if (!ann) throw new NotFound('annotation not found');
       return eventsFor(c, id);
     });
     return json({ events });
@@ -252,7 +252,7 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
     const result = await withTx((c) => postEvent(c, cfg, principal, id, body));
     return json({ event_id: result.eventId, seq: result.seq, annotation: publicAnnotation(result.annotation) }, 201);
   }
-  throw new HttpError(404, 'not_found', 'not found');
+  throw new NotFound('not found');
 }
 
 function filterOf(url: URL, _cfg: AppConfig, _principal: Principal) {
@@ -305,7 +305,7 @@ async function handleMcp(request: Request, cfg: AppConfig): Promise<Response> {
     }
     return json({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method not found' } }, 400);
   } catch (err) {
-    const mapped = httpError(err);
+    const mapped = mapError(err, requestIdOf(request.headers.get('x-request-id')));
     return json({ jsonrpc: '2.0', id, error: { code: mapped.status === 403 ? -32003 : -32000, message: mapped.message } }, mapped.status);
   }
 }
@@ -348,7 +348,7 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
   if (name === 'get_annotation') {
     const found = await withTx(async (c) => {
       const ann = await getAnnotation(c, optStr(args.annotation_id) ?? '');
-      if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
+      if (!ann) throw new NotFound('annotation not found');
       return { annotation: publicAnnotation(ann), events: await eventsFor(c, ann.annotationId) };
     });
     return text(found);
@@ -356,7 +356,7 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
   if (name === 'get_passage') {
     const found = await withTx(async (c) => {
       const ann = await getAnnotation(c, optStr(args.annotation_id) ?? '');
-      if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
+      if (!ann) throw new NotFound('annotation not found');
       if (!ann.source || !ann.baseSha) return { annotation_id: ann.annotationId, source: null, text: null };
       const sourceText = readSource(cfg, ann.baseSha, ann.source);
       const raw = (ann.target?.selector as { quote?: { exact?: string; prefix?: string; suffix?: string } } | undefined)?.quote;
@@ -387,5 +387,5 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
     const result = await withTx((c) => startBatch(c, cfg, principal, strList(args.annotation_ids), optStr(args.request_id)));
     return text(result);
   }
-  throw new HttpError(422, 'invalid_input', `unknown tool ${name}`);
+  throw new Validation(`unknown tool ${name}`);
 }

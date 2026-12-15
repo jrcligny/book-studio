@@ -638,7 +638,9 @@ Triage dimension:
 | `needed` | `triaged` with `decision: keep` or `modify` | `none` (status unchanged; `anchor_state` becomes `exact`) |
 | `needed` | `triaged` with `decision: resolve`, or `resolved` | `none`, and `status` becomes `resolved` |
 
-These transitions are **checked when the event is written** (section 4.5): an invalid event is refused (`409` or `422`), not stored and ignored later.
+These transitions are **checked when the event is written** (section 4.5): an invalid event is refused (`409` with code `invalid_state`, or `422`), not stored and ignored later. The check throws a typed `invalid_state` error. It is not a string that a later layer reparses.
+
+An unexpected failure (a bug or a driver error) is HTTP 500. The body is `{ "error": { "code": "internal", "message": "internal error", "request_id": "..." } }`. The thrown message is logged with that id and is not returned. `request_id` is the `X-Request-Id` header when it is 1 to 80 characters from `A-Za-z0-9._-`; otherwise the service generates one. Domain failures keep their own status, code, and message (`invalid_state` 409, `not_found` 404, `conflict` 409, `forbidden` 403, `unauthorized` 401, validation 422). MCP reports the unexpected failure as JSON-RPC `-32000` with message `internal error`.
 
 - `resolved`, `reopened`, `triaged` and `recategorized` are only accepted from a `human` actor. An AI comments and proposes a verdict; it does not close, reopen, triage or recategorise. The schema enforces it.
 - `reopened` is only accepted on a `resolved` annotation, and sets `triage` to `none`.
@@ -1505,7 +1507,7 @@ The tool schemas below are normative. `$defs` are shared. Text fields are book o
 }
 ```
 
-Error codes for `isError` results: `not_found`, `forbidden` (role does not allow the tool), `conflict` (stale `expected_seq`), `invalid_state` (the transition of section 7.2 is not allowed), `not_in_batch`, `sha_not_default_branch`, `rate_limited`, `invalid_input`.
+Error codes for `isError` results: `not_found`, `forbidden` (role does not allow the tool), `conflict` (stale `expected_seq`), `invalid_state` (the transition of section 7.2 is not allowed), `not_in_batch`, `sha_not_default_branch`, `rate_limited`, `invalid_input`. An unexpected failure is not one of these codes: the HTTP body uses `internal` and the message `internal error`, plus `request_id`, and MCP uses JSON-RPC `-32000` with that same message. The thrown text stays in the log.
 
 ### 11.9 MCP, JSONL and the REST API
 

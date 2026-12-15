@@ -30,12 +30,12 @@
 
 ## 5. Typed domain errors
 
-- [ ] 5.1 Add `DomainError` with `InvalidState`, `NotFound`, `Conflict`, `Forbidden`, `Unauthorized`, and `Validation`
-- [ ] 5.2 Replace `invalid_state:` strings and use-case `HttpError` throws
-- [ ] 5.3 One HTTP mapper in the interface; delete the regex reparse in `store.ts`
-- [ ] 5.4 Unknown errors are HTTP 500 with code `internal`, message `internal error`, and `request_id`; the raw message is only logged
-- [ ] 5.5 Spec delta and `openspec/specs` plus `docs/annotations/SPEC.md` describe that body
-- [ ] 5.6 Test: `ai-reader`, `ai-judge`, and `ai-writer` each get `invalid_state` on `resolved`, `reopened`, `triaged`, and `recategorized`
+- [x] 5.1 Add `DomainError` with `InvalidState`, `NotFound`, `Conflict`, `Forbidden`, `Unauthorized`, and `Validation`
+- [x] 5.2 Replace `invalid_state:` strings and use-case `HttpError` throws
+- [x] 5.3 One HTTP mapper in the interface; delete the regex reparse in `store.ts`
+- [x] 5.4 Unknown errors are HTTP 500 with code `internal`, message `internal error`, and `request_id`; the raw message is only logged
+- [x] 5.5 Spec delta and `openspec/specs` plus `docs/annotations/SPEC.md` describe that body
+- [x] 5.6 Test: `ai-reader`, `ai-judge`, and `ai-writer` each get `invalid_state` on `resolved`, `reopened`, `triaged`, and `recategorized`
 
 ## 6. Anchoring standalone
 

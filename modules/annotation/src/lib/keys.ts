@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AppConfig } from './config.ts';
 import { getPool } from './db.ts';
-import { HttpError } from './errors.ts';
+import { DomainError, NotFound, Unauthorized, Validation } from './errors.ts';
 
 export type ApiKeyRole = 'mcp' | 'ci';
 
@@ -68,8 +68,8 @@ export async function listApiKeys(cfg: AppConfig): Promise<ApiKeyPublic[]> {
 export async function createApiKey(cfg: AppConfig, input: { name?: string; role?: string }): Promise<{ key: ApiKeyPublic; token: string }> {
   const name = (input.name || '').trim();
   const role = input.role;
-  if (!name || name.length > 80) throw new HttpError(422, 'invalid_input', 'name is required (80 characters at most)');
-  if (role !== 'mcp' && role !== 'ci') throw new HttpError(422, 'invalid_input', 'role must be mcp or ci');
+  if (!name || name.length > 80) throw new Validation('name is required (80 characters at most)');
+  if (role !== 'mcp' && role !== 'ci') throw new Validation('role must be mcp or ci');
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const token = `bks_${randomBytes(32).toString('base64url')}`;
     const prefix = token.slice(0, PREFIX_LENGTH);
@@ -87,7 +87,7 @@ export async function createApiKey(cfg: AppConfig, input: { name?: string; role?
       throw err;
     }
   }
-  throw new HttpError(500, 'internal', 'could not allocate a key prefix');
+  throw new DomainError(500, 'internal', 'could not allocate a key prefix');
 }
 
 export async function revokeApiKey(cfg: AppConfig, id: number): Promise<ApiKeyPublic> {
@@ -96,7 +96,7 @@ export async function revokeApiKey(cfg: AppConfig, id: number): Promise<ApiKeyPu
      RETURNING id, prefix, name, role, created_at, last_used_at, revoked_at`,
     [id],
   );
-  if (!res.rows[0]) throw new HttpError(404, 'not_found', 'api key not found');
+  if (!res.rows[0]) throw new NotFound('api key not found');
   return publicKey(res.rows[0]);
 }
 
@@ -118,7 +118,7 @@ export async function authenticateApiKey(token: string, cfg: AppConfig): Promise
   const stored = row ? asHash(row.key_hash) : ZERO_HASH;
   const match = Boolean(row) && sameHash(computed, stored);
   if (!match || !row || row.revoked_at) {
-    throw new HttpError(401, 'unauthorized', 'invalid api key');
+    throw new Unauthorized('invalid api key');
   }
   await getPool(cfg).query(`UPDATE annotation.api_keys SET last_used_at = now() WHERE id = $1 AND revoked_at IS NULL`, [row.id]);
   return { id: Number(row.id), prefix: String(row.prefix), role: row.role as ApiKeyRole };

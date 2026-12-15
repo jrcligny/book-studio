@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type pg from 'pg';
 import { createEventValidator, newId, canonicalJson, type EventValidator } from '@book-studio/platform';
-import { HttpError } from './errors.ts';
+import { Conflict, NotFound, Validation } from './errors.ts';
 import { applyEvent, assertTransition, bookOf, type AnnotationEvent, type Projection } from './projection.ts';
 export type { Projection };
 import type { Principal } from './auth.ts';
@@ -143,27 +143,21 @@ export async function appendEvent(
   }
   const checked = eventValidator().validate(opts.event);
   if (!checked.ok) {
-    throw new HttpError(422, 'invalid_input', checked.errors.map((e) => `${e.path} ${e.message}`).join('; '));
+    throw new Validation(checked.errors.map((e) => `${e.path} ${e.message}`).join('; '));
   }
   const event = opts.event;
   let previous: Projection | null = null;
   if (event.type !== 'created') {
     const locked = await client.query(`SELECT * FROM annotation.annotations WHERE annotation_id = $1 FOR UPDATE`, [event.annotation_id]);
-    if (!locked.rowCount) throw new HttpError(404, 'not_found', 'annotation not found');
+    if (!locked.rowCount) throw new NotFound('annotation not found');
     previous = projectionFromRow(locked.rows[0]);
     if (opts.expectedSeq != null && previous.lastSeq !== opts.expectedSeq) {
-      throw new HttpError(409, 'conflict', `expected seq ${opts.expectedSeq}, current is ${previous.lastSeq}`);
+      throw new Conflict(`expected seq ${opts.expectedSeq}, current is ${previous.lastSeq}`);
     }
     if (event.type === 'reanchored' && event.actor && (event.actor as { kind: string }).kind === 'service' && previous.status === 'resolved') {
       return { skipped: true, eventId: '', seq: previous.lastSeq, annotation: previous };
     }
-    try {
-      assertTransition(previous, event as unknown as AnnotationEvent);
-    } catch (err) {
-      const message = (err as Error).message;
-      const code = message.startsWith('invalid_state') ? 'invalid_state' : 'invalid_input';
-      throw new HttpError(code === 'invalid_state' ? 409 : 422, code, message.replace(/^invalid_state: /, ''));
-    }
+    assertTransition(previous, event as unknown as AnnotationEvent);
   }
   const book = opts.book ?? (previous ? previous.book : bookOf(event as unknown as AnnotationEvent));
   const inserted = await client.query(
