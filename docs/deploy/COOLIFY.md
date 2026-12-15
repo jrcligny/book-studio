@@ -139,6 +139,19 @@ Secrets on **ai-generated-books**:
 
 The Action sends `Authorization: Bearer`. The body never resolves an annotation.
 
+## Service layout
+
+The image starts `modules/annotation/serve.ts`. Under `modules/annotation/src/`:
+
+- `domain/` is the projection and the state machine.
+- `application/` is one use case per file, behind ports.
+- `infrastructure/` is Postgres, the git mirror, the filesystem, and crypto.
+- `interface/` is HTTP, MCP, and the Astro pages.
+- `config/` reads the environment once.
+- `compose.ts` is the composition root. The interface does not import infrastructure directly.
+
+There is no `lib/`.
+
 ## Migrations
 
 Startup applies every file in `modules/annotation/sql/` inside a transaction and an advisory lock. The SQL is idempotent (`IF NOT EXISTS`, and the api-key table the same way). To run it once by hand inside the image:

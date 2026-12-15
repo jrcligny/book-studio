@@ -1,6 +1,6 @@
 # Reader delta
 
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Callout palette
 Key callouts MUST be amber and tip callouts MUST be blue, in the light theme and in the dark theme. Other callout types SHALL keep their own hues.
