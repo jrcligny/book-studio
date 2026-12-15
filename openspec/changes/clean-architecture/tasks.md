@@ -74,8 +74,8 @@
 
 ## 11. Callout colors
 
-- [ ] 11.1 Replace the green key and tip callouts with amber (key) and blue or indigo (tip), light and dark
-- [ ] 11.2 Update `openspec/config.yaml` and any spec that mentions the green tint
+- [x] 11.1 Replace the green key and tip callouts with amber (key) and blue or indigo (tip), light and dark
+- [x] 11.2 Update `openspec/config.yaml` and any spec that mentions the green tint
 
 ## 12. Archive
 

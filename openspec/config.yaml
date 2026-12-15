@@ -15,9 +15,8 @@ context: |
   Book content stays in the book language (French today). Annotation comments
   and translations are editorial and may be French or English as specified.
 
-  UI accent: ink, slate, and blue. Do not introduce green as an accent. The
-  public reader still uses a green hue for key and tip callouts; the annotation
-  app overrides those, and new chrome must not add green.
+  UI accent: ink, slate, and blue. Do not introduce green as an accent.
+  Key callouts are amber and tip callouts are blue, in light and dark.
 
   GitHub tokens for this repository have no workflow scope. Never add or edit
   files under .github/workflows/. Workflows belong in deploy/workflows/ with

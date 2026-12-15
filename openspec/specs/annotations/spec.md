@@ -258,12 +258,12 @@ The MVP MUST NOT add an event type for dismissing a verdict. A human dismisses o
 - **THEN** the annotation leaves the verdicts queue
 
 ### Requirement: Annotation chrome is not green
-Annotation UI chrome MUST use ink, slate, and blue, not green, as an accent. Category colours from the book configuration MAY stay as specified. The annotation stylesheet SHALL recolour the reader's key and tip callouts so the app does not show them in green.
+Annotation UI chrome MUST use ink, slate, and blue as an accent. Category colours from the book configuration MAY stay as specified. Key callouts SHALL be amber and tip callouts SHALL be blue, in light and in dark, in the reader and in the annotation app.
 
 #### Scenario: Key callout in the app
-- **GIVEN** a chapter that contains a key callout
-- **WHEN** it is shown in the annotation app
-- **THEN** the app stylesheet does not leave that callout on the reader's green hue
+- **GIVEN** a chapter that contains a key callout and a tip callout
+- **WHEN** it is shown in the reader or the annotation app
+- **THEN** the key callout uses an amber hue and the tip callout uses a blue hue
 
 ### Requirement: Modules stay separate
 `modules/annotation` MUST NOT import `modules/translation`. Shared behavior SHALL live in `packages/reader`, `packages/anchoring`, or `packages/platform`.

@@ -293,7 +293,7 @@ Pagefind indexes only `article[data-pagefind-body]` (book text), with `--force-l
 
 ## 8. Themes
 
-- Tokens: shadcn/ui CSS variables (oklch) in `web/styles/global.css`, `:root` for light and `.dark` for dark; Tailwind `dark:` variant bound to `.dark`. Reader content styles (`.reader-prose`: links, glossary links, definitions, captions, callouts, Mermaid) have variables for both themes. Typography: `@tailwindcss/typography` (`prose`, `dark:prose-invert`).
+- Tokens: shadcn/ui CSS variables (oklch) in `web/styles/global.css`, `:root` for light and `.dark` for dark; Tailwind `dark:` variant bound to `.dark`. Reader content styles (`.reader-prose`: links, glossary links, definitions, captions, callouts, Mermaid) have variables for both themes. Key callouts are amber and tip callouts are blue in both themes. Typography: `@tailwindcss/typography` (`prose`, `dark:prose-invert`).
 - Choice: `localStorage["reader-theme"]` = `light` | `dark`; absent = System (follows `prefers-color-scheme` live).
 - No flash: an inline script in `<head>` reads the choice before first paint and sets `class="dark"` and `color-scheme` on `<html>`.
 - `ThemeToggle` updates the class, `color-scheme` and storage, then dispatches `reader:themechange` (`detail: { dark }`). Mermaid redraws its diagrams with the `dark` or `default` theme on that event. Tooltips, dialogs and menus use the theme tokens.

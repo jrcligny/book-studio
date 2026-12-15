@@ -135,10 +135,10 @@
 :root {
   --reader-link: oklch(0.5 0.17 255);
   --reader-def: oklch(0.96 0.06 95);
-  --callout-key: oklch(0.55 0.15 150);
+  --callout-key: oklch(0.62 0.14 75);
   --callout-warning: oklch(0.6 0.17 55);
   --callout-note: oklch(0.55 0.16 255);
-  --callout-tip: oklch(0.55 0.15 150);
+  --callout-tip: oklch(0.55 0.16 255);
   --callout-field: oklch(0.55 0.2 300);
   --callout-further: oklch(0.55 0.02 260);
   --callout-uncertain: oklch(0.65 0.14 85);
@@ -147,10 +147,10 @@
 .dark {
   --reader-link: oklch(0.75 0.13 255);
   --reader-def: oklch(0.38 0.07 95);
-  --callout-key: oklch(0.75 0.14 150);
+  --callout-key: oklch(0.82 0.12 80);
   --callout-warning: oklch(0.78 0.14 60);
-  --callout-note: oklch(0.75 0.12 255);
-  --callout-tip: oklch(0.75 0.14 150);
+  --callout-note: oklch(0.78 0.12 255);
+  --callout-tip: oklch(0.78 0.12 255);
   --callout-field: oklch(0.75 0.15 300);
   --callout-further: oklch(0.72 0.02 260);
   --callout-uncertain: oklch(0.82 0.13 90);
