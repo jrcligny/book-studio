@@ -115,7 +115,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): AppConfig {
  * Production boots only with AUTH_MODE=proxy and a non-empty AUTH_ALLOWED_USERS.
  * AUTH_MODE=dev and an unset mode are refused. There is no Cloudflare Access mode.
  */
-export function assertRuntime(cfg: AppConfig = config()): void {
+export function assertRuntime(cfg: AppConfig): void {
   if (!cfg.booksPath) throw new Error('BOOKS_PATH is required');
   if (cfg.nodeEnv !== 'production') return;
   if (!cfg.databaseUrl) throw new Error('DATABASE_URL is required when NODE_ENV=production');

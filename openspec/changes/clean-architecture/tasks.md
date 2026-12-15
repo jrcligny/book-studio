@@ -45,9 +45,9 @@
 
 ## 7. Config injection
 
-- [ ] 7.1 Read the environment once at startup (`serve.ts` and the Astro middleware)
-- [ ] 7.2 Pass the config via `Astro.locals` or the composition root
-- [ ] 7.3 Remove scattered `loadConfig()` defaults on the request path
+- [x] 7.1 Read the environment once at startup (`serve.ts` and the Astro middleware)
+- [x] 7.2 Pass the config via `Astro.locals` or the composition root
+- [x] 7.3 Remove scattered `loadConfig()` defaults on the request path
 
 ## 8. Tests
 

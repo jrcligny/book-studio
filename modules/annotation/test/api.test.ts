@@ -37,7 +37,9 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://annot:annot@1
 
 const { handleRequest } = await import('../src/lib/http.ts');
 const { resetDatabase, closePool, getPool } = await import('../src/lib/db.ts');
+const { config } = await import('../src/lib/config.ts');
 const { clearTreeCache } = await import('../src/lib/books.ts');
+const cfg = config();
 
 let server: Server;
 let port = 0;
@@ -82,7 +84,7 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
 
 test.before(async () => {
   clearTreeCache();
-  await resetDatabase();
+  await resetDatabase(cfg);
   server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk) => chunks.push(chunk as Buffer));
@@ -100,7 +102,7 @@ test.before(async () => {
             headers,
             body: req.method === 'GET' || req.method === 'HEAD' ? undefined : raw,
           });
-          const response = await handleRequest(request);
+          const response = await handleRequest(request, cfg);
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
           res.end(Buffer.from(await response.arrayBuffer()));
@@ -241,7 +243,7 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
   });
   assert.equal(conflict.status, 409, conflict.text);
 
-  await assert.rejects(getPool().query(`UPDATE annotation.events SET principal = 'nope'`), /append-only/);
+  await assert.rejects(getPool(cfg).query(`UPDATE annotation.events SET principal = 'nope'`), /append-only/);
 
   const forged = await call('POST', '/api/v1/reconcile', {}, { origin: 'http://evil.example' });
   assert.equal(forged.status, 403);

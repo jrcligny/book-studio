@@ -1,7 +1,7 @@
 import { chaptersOf, getCategories, listBooks, loadBook, render, type Category } from '@jrcligny/reader';
 import { locateQuote, type Quote } from '@book-studio/anchoring';
 import { readSource, treeAt } from './books.ts';
-import { config as loadConfig } from './config.ts';
+import type { AppConfig } from './config.ts';
 import { ensureReady, withTx } from './db.ts';
 import { ensureRepo, eventsFor, getAnnotation, listAnnotations, type Projection } from './store.ts';
 import { repoStatus } from './reconcile.ts';
@@ -14,9 +14,8 @@ export interface ShellData {
   shortSha: string;
 }
 
-export async function shell(): Promise<ShellData> {
-  await ensureReady();
-  const cfg = loadConfig();
+export async function shell(cfg: AppConfig): Promise<ShellData> {
+  await ensureReady(cfg);
   const repo = await withTx((c) => repoStatus(c, cfg));
   let books: ShellData['books'] = [];
   if (repo.tip && cfg.booksPath) {
@@ -95,9 +94,8 @@ function panelItem(ann: Projection, categories: Category[], sourceText: string |
   };
 }
 
-export async function bookView(bookId: string) {
-  const data = await shell();
-  const cfg = loadConfig();
+export async function bookView(bookId: string, cfg: AppConfig) {
+  const data = await shell(cfg);
   if (!data.repo.tip) return { ...data, book: null, chapters: [] as { id: string; title: string; file: string; kind: string }[] };
   const root = treeAt(cfg, data.repo.tip);
   const entry = listBooks(root).find((b) => b.id === bookId);
@@ -111,12 +109,11 @@ export async function bookView(bookId: string) {
   };
 }
 
-export async function chapterView(bookId: string, piece: string) {
-  const data = await bookView(bookId);
+export async function chapterView(bookId: string, piece: string, cfg: AppConfig) {
+  const data = await bookView(bookId, cfg);
   if (!data.book) return null;
   const chapter = data.chapters.find((c) => c.id === piece);
   if (!chapter || chapter.status === 'planned') return null;
-  const cfg = loadConfig();
   const sourcePath = `${bookId}/${chapter.file}`;
   const sha = data.repo.tip!;
   const text = readSource(cfg, sha, sourcePath);
@@ -132,9 +129,8 @@ export async function chapterView(bookId: string, piece: string) {
   return { ...data, chapter, sourcePath, sha, rendered, categories, items };
 }
 
-export async function triageView() {
-  const data = await shell();
-  const cfg = loadConfig();
+export async function triageView(cfg: AppConfig) {
+  const data = await shell(cfg);
   const rows = await withTx(async (c) => {
     const res = await c.query(
       `SELECT annotation_id FROM annotation.annotations WHERE triage <> 'none' AND status IN ('open', 'in_progress') ORDER BY last_seq DESC`,
@@ -165,8 +161,8 @@ export async function triageView() {
   return { ...data, items: rows };
 }
 
-export async function verdictView() {
-  const data = await shell();
+export async function verdictView(cfg: AppConfig) {
+  const data = await shell(cfg);
   const rows = await withTx(async (c) => {
     const res = await c.query(
       `SELECT a.annotation_id FROM annotation.annotations a
@@ -193,8 +189,8 @@ export async function verdictView() {
   return { ...data, items: rows };
 }
 
-export async function detailView(id: string) {
-  const data = await shell();
+export async function detailView(id: string, cfg: AppConfig) {
+  const data = await shell(cfg);
   const found = await withTx(async (c) => {
     const ann = await getAnnotation(c, id);
     if (!ann) return null;
@@ -203,8 +199,8 @@ export async function detailView(id: string) {
   return found ? { ...data, ...found } : null;
 }
 
-export async function searchView(q: string) {
-  const data = await shell();
+export async function searchView(q: string, cfg: AppConfig) {
+  const data = await shell(cfg);
   const query = q.trim();
   const items = await withTx(async (c) => {
     if (!query) return [];

@@ -1,7 +1,7 @@
 ---
 import Shell from '../../layouts/Shell.astro';
 import { chapterView } from '../../lib/view.ts';
-const data = await chapterView(Astro.params.book || '', Astro.params.piece || '');
+const data = await chapterView(Astro.params.book || '', Astro.params.piece || '', Astro.locals.config);
 if (!data) return new Response('Chapter not found', { status: 404 });
 const payload = JSON.stringify({
   source: data.rendered.source,

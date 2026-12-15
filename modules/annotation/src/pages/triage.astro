@@ -1,7 +1,7 @@
 ---
 import Shell from '../layouts/Shell.astro';
 import { triageView } from '../lib/view.ts';
-const data = await triageView();
+const data = await triageView(Astro.locals.config);
 const sha = data.repo.tip || '';
 ---
 <Shell title="Triage — Book Studio" shell={data}>

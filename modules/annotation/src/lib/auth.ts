@@ -1,4 +1,4 @@
-import { config as loadConfig, type AppConfig } from './config.ts';
+import type { AppConfig } from './config.ts';
 import { DomainError, Forbidden, Unauthorized } from './errors.ts';
 import { authenticateApiKey, type ApiKeyRole } from './keys.ts';
 
@@ -104,7 +104,7 @@ export function proxyPrincipal(request: Request, cfg: AppConfig, channel: Princi
   };
 }
 
-export async function authenticate(request: Request, cfg: AppConfig = loadConfig()): Promise<Principal> {
+export async function authenticate(request: Request, cfg: AppConfig): Promise<Principal> {
   const url = new URL(request.url);
   const channel = channelOf(url);
   if (cfg.nodeEnv === 'production' && cfg.authMode !== 'proxy') {

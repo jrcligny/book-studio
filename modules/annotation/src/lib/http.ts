@@ -1,4 +1,4 @@
-import { config as loadConfig, type AppConfig } from './config.ts';
+import type { AppConfig } from './config.ts';
 import { authenticate, authorize, requireCsrf, type Principal } from './auth.ts';
 import { ensureReady, getPool, withTx } from './db.ts';
 import { errorBody, HttpError, mapError, NotFound, requestIdOf, Validation } from './errors.ts';
@@ -83,7 +83,7 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
   }
 }
 
-export async function handleRequest(request: Request, cfg: AppConfig = loadConfig()): Promise<Response> {
+export async function handleRequest(request: Request, cfg: AppConfig): Promise<Response> {
   const url = new URL(request.url);
   try {
     if (request.method === 'GET' && url.pathname === '/healthz') return json({ ok: true });

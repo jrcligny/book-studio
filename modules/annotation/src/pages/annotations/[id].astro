@@ -1,7 +1,7 @@
 ---
 import Shell from '../../layouts/Shell.astro';
 import { detailView } from '../../lib/view.ts';
-const data = await detailView(Astro.params.id || '');
+const data = await detailView(Astro.params.id || '', Astro.locals.config);
 if (!data) return new Response('Annotation not found', { status: 404 });
 const ann = data.annotation;
 const bookTitle = data.books.find((b) => b.id === ann.book)?.title ?? ann.book;
