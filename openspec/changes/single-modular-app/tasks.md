@@ -7,10 +7,10 @@
 
 ## 2. Remove the site, the glossary, and the book CLIs
 
-- [ ] 2.1 Move the theme toggle into the annotation app
-- [ ] 2.2 Delete `packages/reader/web`, `client`, `ci`, the site model, glossary code, checks, and CLIs, with their tests and dependencies
-- [ ] 2.3 Corpus tests no longer expect the rejected categories
-- [ ] 2.4 Update `openspec/specs/reader` and `docs/reader/SPEC.md`
+- [x] 2.1 Move the theme toggle into the annotation app
+- [x] 2.2 Delete `packages/reader/web`, `client`, `ci`, the site model, glossary code, checks, and CLIs, with their tests and dependencies
+- [x] 2.3 Corpus tests no longer expect the rejected categories
+- [x] 2.4 Update `openspec/specs/reader` and `docs/reader/SPEC.md`
 
 ## 3. One application
 

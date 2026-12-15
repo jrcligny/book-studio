@@ -138,7 +138,7 @@ Technology constraints: TypeScript on Node ≥ 22.18, so the service can use the
 
 | Data | Lives in | Why |
 |---|---|---|
-| Chapters, `book.yml`, `glossary.yml`, `STYLE.md`, `books.yml` | Books repository | They are the books |
+| Chapters, `book.yml`, `STYLE.md`, `books.yml` | Books repository | They are the books |
 | `annotations/categories.base.yml`, `<book>/annotation-categories.yml` | Books repository, next to each book | Book configuration: reviewed in pull requests, versioned with the text (section 6.1) |
 | Events and projections of annotations | Postgres | Source of truth |
 | Jobs, batches, reconcile state (`processed_sha`) | Postgres | Operational state |
@@ -173,7 +173,7 @@ All JSON endpoints are under `/api/v1`. Every route except `GET /healthz`, `GET 
 
 This repository, `jrcligny/book-studio`, **owns the specifications** (this document, the [reader specification](../reader/SPEC.md), the [translation design](../translation/DESIGN.md) and the [exports design](../exports/DESIGN.md)), the event schema and the sample export. The implementation lives here as well, as a monorepo of packages, modules and add-ons. There is no `tools/annot/` in the books repository.
 
-The books repository ([`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books)) stays the books, the category files, hand-written cheat-sheet sources, and the GitHub Pages site. **Decision (D19):** the reader **code** moves to `packages/reader` in this repository, so the specification and the implementation stay in one place. Until the move is done, the code still lives in `tools/reader` there and is published as a versioned npm package (below). When it moves, the rejected per-book categories `workshop`, `listing` and `math` must be dropped from that tree (section 6.1); `ai-generated-books` is not edited for that in this documentation pass.
+The books repository ([`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books)) stays the books, the book configuration, the category files, and hand-written cheat-sheet sources. **Decision (D19):** the reader code lives in this repository, so the specification and the implementation stay in one place. The reader's Pages site, the glossary feature, and the book CLIs are dropped (D23); the books repository has no `tools/reader` and no rejected per-book categories.
 
 **Annotation and translation are two modules (decision D16).** They share only `packages/reader`, `packages/anchoring` and `packages/platform`. Each owns its Postgres schema (`annotation`, `translation`), its events, its UI routes and its MCP tools. **Neither imports the other.** Export add-ons (`addons/pdf`, `addons/cheatsheet`) depend on the reader and the book configuration only; they do not import either module ([exports DESIGN](../exports/DESIGN.md)).
 
@@ -212,7 +212,7 @@ book-studio/
 
 | What | Where |
 |---|---|
-| Books, `book.yml`, category files, hand-written cheat-sheet sources, GitHub Pages site | `jrcligny/ai-generated-books` |
+| Books, `book.yml`, category files, hand-written cheat-sheet sources | `jrcligny/ai-generated-books` |
 | Reader **code** | This repository, `packages/reader` (**decision**). Until the move: `jrcligny/ai-generated-books` (`tools/reader`), published as a versioned npm package (below) |
 | Anchoring library, platform helpers | This repository, `packages/anchoring` and `packages/platform` (to be added) |
 | Specifications and designs | This repository, `docs/` |
@@ -567,7 +567,7 @@ Events cannot be rewritten, so a category used by any event cannot simply disapp
 
 - Removing (or not re-adding after `extends: none`) a category that any event of the book still uses is an error. After a default-branch push that edits the category files, the service reports it in the app, with the number of events per category, computed from the events table. It does not block the merge (already landed).
 - To stop using a category, set `deprecated: true` (through `override` for a base category). Existing events stay valid. The API rejects a `created` event with a deprecated category (`422`), and the capture form hides deprecated categories. This replaces the former CI comparison against a base ref.
-- The static checks that need no database (valid file, protected categories present) stay in `npm run check` of `tools/reader`, which keeps the files valid in any pull request.
+- The static checks that need no database (valid file, protected categories present) run in the reader tests against the books repository (`READER_ROOT`); there is no separate `check` command (D23).
 
 The per-book additions `workshop`, `listing` and `math` that currently sit on `feat/reader` are **rejected**. They are not part of any book's list. When the reader code moves to `packages/reader`, those entries must be removed from the example category files in that tree. This documentation pass does not modify `ai-generated-books`.
 
@@ -1054,7 +1054,7 @@ After catch-up, the triage queue holds every annotation that needs a decision fo
 | Scope guard of AI batches | Run after the default-branch advance; a violation is a notice, not a blocked merge (section 11.7) |
 | Post-merge job: `resolution_recorded` | Removed: the SHA is written once, when the resolution happens (section 8.2) |
 | Merge union between branches | Not needed: transactions (section 4.5) |
-| `npm run check` in `tools/reader` (and, after the move, in `packages/reader`) | Unchanged for what needs no database: README ↔ `book.yml`, glossary, category file validity |
+| Reader tests against the books repository (`READER_ROOT`) | README ↔ `book.yml` and category file validity; no `check` command (D23) |
 
 ### 10.7 Future option: pull request checks
 
@@ -2025,14 +2025,12 @@ If the node itself is gone, first reprovision the VPS, install k3s and bootstrap
 
 | Function | Role |
 |---|---|
-| `render(markdown, options)` | Shared rendering for the site and the reading view, with the source map |
-| `rangeToBlockOffsets`, `blockOffsetsToRange` (`client/anchor.js`) | DOM range ↔ block offsets |
+| `render(markdown, options)` | Rendering for the reading view, with the source map |
+| DOM range ↔ block offsets | Done in the annotation app's browser script (`interface/scripts/studio.ts`) |
 | `renderedRangeToSource`, `sourceRangeToRendered` (`src/sourcemap.ts`) | Block offsets ↔ source range (UTF-16 and code points) |
 | `normalizeSource` (`src/text.ts`) | Normalization of section 5.2 |
 | `getCategories`, `resolveCategories`, `loadBaseCategories`, `loadBookCategories` (`src/categories.ts`) | Resolved category list |
 | `PROTECTED_CATEGORIES` (`src/categories.ts`) | `['structure', 'fact_check', 'example']` |
-| `npm run check` (`src/cli/check.ts`) | README ↔ `book.yml`, glossary, category file validity |
-| `/<book>/<piece>/page.json`, `/<book>/categories.json` | Static endpoints (reader SPEC §2.4) |
 
 ### 16.2 To build
 
@@ -2099,7 +2097,7 @@ The items that were open in the previous revision are recorded here and applied 
 17. **Only chapter files are annotatable**, not `PLAN.md`, `STYLE.md` or `README.md`. The schema and the service enforce the path (section 5.4).
 18. **Categories `workshop`, `listing` and `math` are rejected.** They must be removed from the reader tree when the code moves to `packages/reader`. This pass does not modify `ai-generated-books` (section 6.1).
 19. **Workflow file.** The reconcile workflow is copied into `ai-generated-books` by the owner, by hand: the token used to push book work has no `workflow` scope (section 10.3). Workflows that will live in `book-studio` (image build, reader package release) are committed here.
-20. **The reader code moves to `packages/reader` in this repository** (decision D19, section 3.5). Books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in `ai-generated-books`.
+20. **The reader code moves to `packages/reader` in this repository** (decision D19, section 3.5). Books, category files, and hand-written cheat-sheet sources stay in `ai-generated-books`. The Pages site was later dropped (D23).
 
 Recorded on 2026-12-08:
 

@@ -10,7 +10,7 @@ The books themselves stay in `ai-generated-books`; this repository only reads th
 
 ## Features
 
-- **Reader** (`packages/reader`): one Markdown renderer and static site shell, with a source map from every rendered character back to the `.md` source. It renders the public static site of the books and the reading view of the annotation app.
+- **Reader** (`packages/reader`): one Markdown renderer, with a source map from every rendered character back to the `.md` source. It renders the reading view of the annotation app.
 - **Annotations** (`modules/annotation`): review remarks stored as append-only events in Postgres, with per-book categories, threads, triage, verdicts and a JSONL export.
 - **Anchoring** (`packages/anchoring`): anchors are the quote plus its surrounding context, like a diff hunk, so annotations survive edits. When a passage cannot be matched with confidence, the annotation goes to triage instead of being attached to the wrong place.
 - **Reconcile on merge**: a GitHub Action in the books repository calls `POST /api/v1/reconcile` when a pull request is merged (no polling); a manual "Reconcile now" control is the fallback. A merge never resolves annotations.
@@ -24,7 +24,7 @@ npm workspaces monorepo (Node ≥ 22.18):
 ```text
 book-studio/
   packages/
-    reader/            @jrcligny/reader — Markdown renderer, source map, site shell
+    reader/            @jrcligny/reader — Markdown renderer, source map, book configuration
     anchoring/         content-based anchors: exact, prefix, suffix, fuzzy hunk, triage
     platform/          ULID, event schema, canonical JSONL, read-only git mirror
   modules/
@@ -73,7 +73,7 @@ The rules are enforced by `npm run arch` (dependency-cruiser) and described in [
 
 | Domain | What it contracts | Code |
 |---|---|---|
-| [reader](openspec/specs/reader/spec.md) | Renderer, source map, site shell | `packages/reader` |
+| [reader](openspec/specs/reader/spec.md) | Renderer, source map, book configuration | `packages/reader` |
 | [annotations](openspec/specs/annotations/spec.md) | Events, projection, categories, identity | `modules/annotation` |
 | [anchoring](openspec/specs/anchoring/spec.md) | Content hunks and triage | `packages/anchoring` |
 | [reconcile](openspec/specs/reconcile/spec.md) | Default-branch advance | `modules/annotation` |

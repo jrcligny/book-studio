@@ -1,4 +1,4 @@
-// Markdown → HTML rendering shared by the site and the annotation tool.
+// Markdown → HTML rendering for the annotation app.
 // Pure function: no file access, all context comes through the options.
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
@@ -7,39 +7,23 @@ import remarkRehype from 'remark-rehype';
 import rehypeStringify from 'rehype-stringify';
 import { visit, SKIP } from 'unist-util-visit';
 import { toString as hastToString } from 'hast-util-to-string';
-import { GithubSlugger, normalizeSource, tolerantPattern, romanToInt } from './text.ts';
+import { GithubSlugger, normalizeSource, romanToInt } from './text.ts';
 import { alignText, sliceRuns, type ValueRun, type SourceMap, type SourceMapBlock, type Run } from './sourcemap.ts';
-import type { Density, GlossaryEntry } from './types.ts';
 
 type HNode = any;
 
 export type CrossrefType = 'chapter' | 'part' | 'appendix' | 'figure' | 'table' | 'example';
 export interface CrossrefQuery { type: CrossrefType; /** chapter number, part number (Roman numeral converted), appendix letter (lower case) or "2-1" */ key: string }
 
-export interface GlossaryState {
-  /** Entries already linked in the book ("first" policy) */
-  linkedInBook: Set<string>;
-}
-
 export interface RenderOptions {
   /** Source path, copied into the source map */
   path?: string;
-  /** Glossary entries to recognise */
-  glossary?: GlossaryEntry[];
-  /** URL of a glossary entry (default: #id) */
-  glossaryHref?: (entryId: string) => string;
-  /** State shared by the pages of a book */
-  glossaryState?: GlossaryState;
-  /** Link density (default: chapter = first occurrence per page) */
-  density?: Density;
   /** Rewrites Markdown links (e.g. 03-ch02.md#x → /book/chapter-2/#x). Returning null leaves the link unchanged. */
   resolveLink?: (href: string) => string | null;
   /** Resolves textual cross-references ("le Chapitre 4", "Figure 2-1"). null: no link. false: disabled. */
   crossref?: ((q: CrossrefQuery) => string | null) | false;
   /** Callout label → type ("Point clé" → key) */
   callouts?: Record<string, string>;
-  /** Glossary page: ids on table rows, no links to itself */
-  isGlossaryPage?: boolean;
 }
 
 export interface Heading { depth: number; id: string; text: string }
@@ -51,12 +35,8 @@ export interface RenderResult {
   source: string;
   title: string;
   headings: Heading[];
-  /** Ids present in the page (headings, captions, definitions) */
+  /** Ids present in the page (headings, captions) */
   anchors: string[];
-  /** Glossary links emitted: entry → count */
-  glossaryLinks: Record<string, number>;
-  /** Definitions found: entry → anchor */
-  definitions: Record<string, string>;
   /** Links produced by textual cross-references */
   crossrefs: { text: string; href: string }[];
 }
@@ -83,7 +63,7 @@ export function render(markdown: string, opts: RenderOptions = {}): RenderResult
   const source = normalizeSource(markdown);
   const ctx: Ctx = {
     source, opts,
-    headings: [], anchors: [], glossaryLinks: {}, definitions: {}, crossrefs: [],
+    headings: [], anchors: [], crossrefs: [],
     title: '',
   };
   const processor = unified()
@@ -97,7 +77,7 @@ export function render(markdown: string, opts: RenderOptions = {}): RenderResult
   const html = unified().use(rehypeStringify).stringify(hast);
   return {
     html, sourceMap, source, title: ctx.title, headings: ctx.headings, anchors: ctx.anchors,
-    glossaryLinks: ctx.glossaryLinks, definitions: ctx.definitions, crossrefs: ctx.crossrefs,
+    crossrefs: ctx.crossrefs,
   };
 }
 
@@ -106,8 +86,6 @@ interface Ctx {
   opts: RenderOptions;
   headings: Heading[];
   anchors: string[];
-  glossaryLinks: Record<string, number>;
-  definitions: Record<string, string>;
   crossrefs: { text: string; href: string }[];
   title: string;
 }
@@ -119,9 +97,7 @@ function transform(tree: HNode, ctx: Ctx) {
   rewriteLinks(tree, ctx);
   callouts(tree, ctx);
   mermaid(tree);
-  if (ctx.opts.isGlossaryPage) glossaryRowIds(tree, ctx);
   if (ctx.opts.crossref) crossrefs(tree, ctx);
-  if (ctx.opts.glossary?.length && !ctx.opts.isGlossaryPage && ctx.opts.density !== 'none') glossaryLinks(tree, ctx);
   blockify(tree, ctx);
 }
 
@@ -266,27 +242,6 @@ function mermaid(tree: HNode) {
   });
 }
 
-// ---------------------------------------------------------------- glossary page
-
-function glossaryRowIds(tree: HNode, ctx: Ctx) {
-  const entries = ctx.opts.glossary ?? [];
-  const byTerm = new Map(entries.map((e) => [e.term.replace(/\*/g, '').trim(), e.id]));
-  let first = true;
-  visit(tree, 'element', (node: HNode) => {
-    if (node.tagName !== 'table') return;
-    if (!first) return SKIP; // main table only
-    first = false;
-    visit(node, 'element', (tr: HNode) => {
-      if (tr.tagName !== 'tr') return;
-      const td = tr.children.find((c: HNode) => c.tagName === 'td');
-      if (!td) return;
-      const id = byTerm.get(hastToString(td).trim());
-      if (id) { tr.properties.id = id; ctx.anchors.push(id); }
-    });
-    return SKIP;
-  });
-}
-
 // ---------------------------------------------------------------- textual cross-references
 
 const XREF_RE = new RegExp(
@@ -350,111 +305,6 @@ function eachLinkableText(tree: HNode, fn: (parent: HNode, index: number, node: 
     }
   };
   walk(tree, []);
-}
-
-// ---------------------------------------------------------------- glossary
-
-interface Matcher { entry: GlossaryEntry; target: string; re: RegExp }
-
-export function buildMatchers(entries: GlossaryEntry[]): Matcher[] {
-  const byId = new Map(entries.map((e) => [e.id, e]));
-  const out: Matcher[] = [];
-  for (const e of entries) {
-    const target = e.see && byId.has(e.see) ? e.see : e.id;
-    const plain = e.term.replace(/\*/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
-    const forms = [...new Set([plain, ...(e.forms ?? [])])].sort((a, b) => b.length - a.length);
-    const B = String.raw`(?<![\p{L}\p{N}_\-])`, A = String.raw`(?![\p{L}\p{N}_\-])`;
-    const pats = forms.map(tolerantPattern);
-    if (pats.length) out.push({ entry: e, target, re: new RegExp(`${B}(?:${pats.join('|')})${A}`, e.case_sensitive ? 'gu' : 'giu') });
-    const aliases = (e.aliases ?? []).sort((a, b) => b.length - a.length).map(tolerantPattern);
-    if (aliases.length) out.push({ entry: e, target, re: new RegExp(`${B}(?:${aliases.join('|')})${A}`, 'gu') });
-  }
-  return out;
-}
-
-const matcherCache = new WeakMap<GlossaryEntry[], Matcher[]>();
-
-function glossaryLinks(tree: HNode, ctx: Ctx) {
-  const entries = ctx.opts.glossary!;
-  let matchers = matcherCache.get(entries);
-  if (!matchers) { matchers = buildMatchers(entries); matcherCache.set(entries, matchers); }
-  const density = ctx.opts.density ?? 'chapter';
-  const state = ctx.opts.glossaryState ?? { linkedInBook: new Set<string>() };
-  const href = ctx.opts.glossaryHref ?? ((id: string) => `#${id}`);
-  let scope = new Set<string>();
-  const byId = new Map(entries.map((e) => [e.id, e]));
-
-  const eligible = (target: string) => {
-    const e = byId.get(target)!;
-    const policy = e.link ?? 'auto';
-    if (policy === 'never') return false;
-    if (policy === 'first') return !state.linkedInBook.has(target);
-    if (density === 'all') return true;
-    return !scope.has(target);
-  };
-
-  // definitions: <strong>term</strong> (<em>English</em>) or <em>term</em> (<em>English</em>)
-  const isDefinition = (parent: HNode, node: HNode, ancestors: HNode[]): boolean => {
-    if (!['strong', 'em'].includes(parent.tagName)) return false;
-    const gp = ancestors[ancestors.length - 1];
-    if (!gp) return false;
-    const i = gp.children.indexOf(parent);
-    const next = gp.children[i + 1], after = gp.children[i + 2];
-    return parent.children.length === 1 && next?.type === 'text' && /^\s\($/.test(next.value.slice(0, 2)) && after?.tagName === 'em';
-  };
-
-  const walkRoot = (node: HNode) => {
-    // "section" density: reset at every h2
-    if (density === 'section') {
-      for (const c of node.children) {
-        if (c.tagName === 'h2') scope = new Set();
-        linkIn(c);
-      }
-    } else linkIn(node);
-  };
-
-  const linkIn = (root: HNode) => eachLinkableText({ type: 'root', children: [root] }, (parent, index, node, ancestors) => {
-    const v: string = node.value;
-    const found: { start: number; end: number; m: Matcher }[] = [];
-    for (const m of matchers!) {
-      m.re.lastIndex = 0;
-      for (const r of v.matchAll(m.re)) found.push({ start: r.index!, end: r.index! + r[0].length, m });
-    }
-    if (!found.length) return 1;
-    found.sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start);
-    const taken: typeof found = [];
-    for (const f of found) if (!taken.some((t) => f.start < t.end && t.start < f.end)) taken.push(f);
-    // definition: the whole node is the term
-    if (taken.length === 1 && taken[0].start === 0 && taken[0].end === v.length && isDefinition(parent, node, ancestors)) {
-      const t = taken[0].m.target;
-      const anchor = `def-${t}`;
-      if (!ctx.definitions[t] && !ctx.anchors.includes(anchor)) {
-        parent.properties.id = anchor;
-        parent.properties.className = [...(parent.properties.className ?? []), 'gloss-def'];
-        parent.properties.dataGloss = t;
-        ctx.definitions[t] = anchor;
-        ctx.anchors.push(anchor);
-        scope.add(t);
-        state.linkedInBook.add(t);
-        return 1;
-      }
-    }
-    const pieces: { start: number; end: number; wrap: (c: HNode) => HNode }[] = [];
-    for (const f of taken.sort((a, b) => a.start - b.start)) {
-      const t = f.m.target;
-      if (!eligible(t)) continue;
-      scope.add(t);
-      state.linkedInBook.add(t);
-      ctx.glossaryLinks[t] = (ctx.glossaryLinks[t] ?? 0) + 1;
-      pieces.push({
-        start: f.start, end: f.end,
-        wrap: (c) => ({ type: 'element', tagName: 'a', properties: { href: href(t), className: ['gloss'], dataGloss: t }, children: [c] }),
-      });
-    }
-    return pieces.length ? splitText(parent, index, pieces) : 1;
-  });
-
-  walkRoot(tree);
 }
 
 // ---------------------------------------------------------------- blocks and source map

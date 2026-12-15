@@ -6,7 +6,6 @@ import { visit } from 'unist-util-visit';
 import { toString } from 'hast-util-to-string';
 import { REPO_ROOT } from '../src/paths.ts';
 import { listBooks, loadBook, chaptersOf } from '../src/books.ts';
-import { loadGlossary } from '../src/glossary.ts';
 
 export const ROOT = REPO_ROOT;
 /** True when READER_ROOT (or the default fixture) is the full books corpus. */
@@ -16,8 +15,7 @@ export const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
 export function allPages() {
   return listBooks(ROOT).flatMap((e) => {
     const book = loadBook(ROOT, e);
-    const glossary = loadGlossary(join(ROOT, book.dir));
-    return chaptersOf(book).filter((c) => c.status === 'written').map((c) => ({ book, chapter: c, path: `${book.dir}/${c.file}`, glossary }));
+    return chaptersOf(book).filter((c) => c.status === 'written').map((c) => ({ book, chapter: c, path: `${book.dir}/${c.file}` }));
   });
 }
 
