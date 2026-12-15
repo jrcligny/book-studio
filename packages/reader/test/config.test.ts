@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { classify, bookFromReadme, compareBookWithReadme, loadBook, listBooks } from '../src/books.ts';
 import { resolveCategories, getCategories, PROTECTED_CATEGORIES } from '../src/categories.ts';
 import { runChecks } from '../src/checks.ts';
-import { ROOT } from './helpers.ts';
+import { CORPUS, ROOT } from './helpers.ts';
 
 test('classify: English role-based slugs', () => {
   assert.deepEqual(classify('Ouverture de la partie III'), { id: 'part-3', kind: 'part', number: 3 });
@@ -16,7 +16,7 @@ test('classify: English role-based slugs', () => {
   assert.equal(classify('Préface').id, 'preface');
 });
 
-test('README: planned chapters come from the « À venir » table, before the back matter', () => {
+test('README: planned chapters come from the « À venir » table, before the back matter', { skip: !CORPUS }, () => {
   const b = bookFromReadme(ROOT, 'fondamentaux-machine-learning');
   const ids = b.parts.map((p) => p.id);
   assert.ok(ids.indexOf('part-7') < ids.indexOf('back-matter'));
@@ -32,13 +32,16 @@ test('CI checks pass on the repository', () => {
 
 test('books.yml and book.yml are read when present', () => {
   const books = listBooks(ROOT);
-  assert.equal(books.length, 3);
+  assert.ok(books.length >= 1);
   const b = loadBook(ROOT, books[0]);
+  assert.ok(b.parts.length >= 1);
+  if (!CORPUS) return;
+  assert.equal(books.length, 3);
   assert.ok(b.parts.length > 3);
   assert.equal(b.parts[0].id, 'front-matter');
 });
 
-test('README ↔ book.yml consistency: a mismatch is reported', () => {
+test('README ↔ book.yml consistency: a mismatch is reported', { skip: !CORPUS }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'reader-'));
   cpSync(join(ROOT, 'construire-coding-agent'), join(tmp, 'b'), { recursive: true });
   writeFileSync(join(tmp, 'b', 'README.md'), '# B\n\n- [Préface](00-preface.md)\n- [Chapitre 1. Autre titre](02-ch01.md)\n');
@@ -73,7 +76,7 @@ test('categories: structure, fact_check and example cannot be removed (SPEC §6.
   assert.equal(ok.length, 3);
 });
 
-test('categories resolved per book in the repository', () => {
+test('categories resolved per book in the repository', { skip: !CORPUS }, () => {
   const ml = getCategories('fondamentaux-machine-learning', ROOT);
   assert.ok(ml.some((c) => c.id === 'math') && ml.some((c) => c.id === 'style'));
   for (const c of ml) assert.ok(/^[A-Z]/.test(c.label) && c.label_fr, `${c.id}: English label + label_fr`);

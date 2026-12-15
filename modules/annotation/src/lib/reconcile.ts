@@ -169,7 +169,7 @@ function renamedTo(git: GitMirror, before: string, after: string, source: string
   return null;
 }
 
-function shouldSkipTriage(
+export function shouldSkipTriage(
   git: GitMirror,
   oldSource: string,
   newSource: string,

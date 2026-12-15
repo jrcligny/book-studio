@@ -51,11 +51,11 @@
 
 ## 8. Tests
 
-- [ ] 8.1 Unit tests for `assertTransition`, branch by branch, including the §9.8 `triage_skip` `ai_batch` path
-- [ ] 8.2 Use-case tests with in-memory fakes of the ports (no Postgres)
-- [ ] 8.3 Split `api.test.ts` into focused tests
-- [ ] 8.4 Reader tests use `fixtures/books` when `READER_ROOT` is unset
-- [ ] 8.5 c8 coverage in CI, threshold at the current level, raised where tests were added
+- [x] 8.1 Unit tests for `assertTransition`, branch by branch, including the §9.8 `triage_skip` `ai_batch` path
+- [x] 8.2 Use-case tests with in-memory fakes of the ports (no Postgres)
+- [x] 8.3 Split `api.test.ts` into focused tests
+- [x] 8.4 Reader tests use `fixtures/books` when `READER_ROOT` is unset
+- [x] 8.5 c8 coverage in CI, threshold at the current level, raised where tests were added
 
 ## 9. HTTP split
 
