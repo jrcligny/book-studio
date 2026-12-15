@@ -7,9 +7,9 @@ context: |
   modules/translation and addons (PDF, cheat sheets).
 
   openspec/specs/ is the behavioral source of truth and must stay in sync with
-  the code. Architecture, decisions D1–D21, and design narrative stay in docs/
-  and are cross-linked from each spec. Do not drop a decision by shortening a
-  spec: link the section instead.
+  the code. Architecture and design narrative stay in docs/. Decisions D1–D21
+  are in docs/adr/ and indexed from docs/annotations/SPEC.md §3.1. Do not drop
+  a decision by shortening a spec: link the ADR instead.
 
   Language: specifications, schema, UI chrome, and technical docs are English.
   Book content stays in the book language (French today). Annotation comments

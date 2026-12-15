@@ -1,0 +1,9 @@
+---
+description: UI palette and shadcn constraints
+globs: "**/*.{tsx,astro,css}"
+alwaysApply: false
+---
+
+Follow [AGENTS.md](../../AGENTS.md).
+
+Use shadcn/ui. Support light and dark mode. The accent is ink, slate, and blue. Do not introduce green, emerald, or lime in CSS, TSX, or Astro, including callout tints.

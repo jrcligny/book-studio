@@ -1,0 +1,15 @@
+---
+description: Book Studio agent instructions and non-negotiable constraints
+alwaysApply: true
+---
+
+Follow [AGENTS.md](../../AGENTS.md). It is the source of the repo map, the dependency rule, the code-size rules, and the pre-push command.
+
+Non-negotiable:
+
+- Specs stay in sync (`openspec/specs/` and `docs/annotations/SPEC.md`). Run `npm run validate:specs`.
+- Never write under `.github/workflows/`. Edit `deploy/workflows/` instead.
+- shadcn/ui, light and dark mode, never green, emerald, or lime.
+- The AI never marks an annotation resolved, reopened, triaged, or recategorized.
+- The service never writes to GitHub. Read-only git, no GitHub API.
+- `main` auto-deploys via Coolify. Do not merge a failing check.
