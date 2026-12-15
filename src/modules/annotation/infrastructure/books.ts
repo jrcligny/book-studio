@@ -19,6 +19,7 @@ const trees = new Map<string, string>();
 export function mirrorOf(cfg: AppConfig): GitMirror {
   return new GitMirror({
     path: cfg.booksPath,
+    cacheDir: cfg.cacheDir,
     branch: cfg.booksBranch,
     remote: cfg.booksRemote,
     deployKey: cfg.booksDeployKey,
@@ -30,6 +31,7 @@ export function mirrorOf(cfg: AppConfig): GitMirror {
 export function provisionBooks(cfg: AppConfig): CheckoutState {
   return ensureBooksCheckout({
     path: cfg.booksPath,
+    cacheDir: cfg.cacheDir,
     branch: cfg.booksBranch,
     remote: cfg.booksRemote,
     deployKey: cfg.booksDeployKey,

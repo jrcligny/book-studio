@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { DEFAULT_BOOKS_REMOTE, ensureBooksCheckout, GitMirror } from '../../../src/shared/git/git.ts';
+import { DEFAULT_BOOKS_REMOTE, ensureBooksCheckout, GitMirror } from '#shared/git';
 
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -33,14 +33,12 @@ test('empty directory is cloned and reconcile moves to the remote tip', () => {
   const root = mkdtempSync(join(tmpdir(), 'books-git-'));
   const cache = join(root, 'cache');
   mkdirSync(cache);
-  process.env.ANNOT_CACHE = cache;
-  process.env.GIT_CONFIG_GLOBAL = '';
   delete process.env.GIT_CONFIG_GLOBAL;
   const { origin, work } = originWithCommit(root, 'one', 'one\n');
   const dest = join(root, 'checkout');
   mkdirSync(dest);
   const key = '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n';
-  assert.equal(ensureBooksCheckout({ path: dest, branch: 'main', remote: origin, deployKey: key }), 'cloned');
+  assert.equal(ensureBooksCheckout({ path: dest, cacheDir: cache, branch: 'main', remote: origin, deployKey: key }), 'cloned');
   const mode = statSync(join(cache, 'books_deploy_key')).mode & 0o777;
   assert.equal(mode, 0o600);
   assert.match(readFileSync(join(cache, 'books_deploy_key'), 'utf8'), /BEGIN OPENSSH PRIVATE KEY/);
@@ -50,8 +48,10 @@ test('empty directory is cloned and reconcile moves to the remote tip', () => {
   git(work, ['commit', '-m', 'two']);
   git(work, ['remote', 'add', 'origin', origin]);
   git(work, ['push', 'origin', 'main']);
-  const mirror = new GitMirror({ path: dest, branch: 'main', remote: origin });
+  const mirror = new GitMirror({ path: dest, cacheDir: cache, branch: 'main', remote: origin });
   const tip = mirror.moveToTip();
+  assert.equal(process.env.GIT_CONFIG_GLOBAL, undefined, 'the process environment is not changed');
+  assert.match(readFileSync(join(cache, 'gitconfig'), 'utf8'), /safe/);
   const head = git(dest, ['rev-parse', 'HEAD']).trim();
   assert.equal(head, tip);
   assert.equal(readFileSync(join(dest, 'README.md'), 'utf8'), 'two\n');
@@ -60,7 +60,6 @@ test('empty directory is cloned and reconcile moves to the remote tip', () => {
 
 test('a local checkout with no remote is not reset', () => {
   const root = mkdtempSync(join(tmpdir(), 'books-local-'));
-  process.env.ANNOT_CACHE = join(root, 'cache');
   delete process.env.GIT_CONFIG_GLOBAL;
   git(root, ['init', '-b', 'main']);
   git(root, ['config', 'user.email', 't@example.com']);
@@ -69,7 +68,7 @@ test('a local checkout with no remote is not reset', () => {
   git(root, ['add', 'note.txt']);
   git(root, ['commit', '-m', 'local']);
   const before = git(root, ['rev-parse', 'HEAD']).trim();
-  const mirror = new GitMirror({ path: root, branch: 'main' });
+  const mirror = new GitMirror({ path: root, cacheDir: join(root, 'cache'), branch: 'main' });
   assert.equal(mirror.moveToTip(), before);
   assert.equal(readFileSync(join(root, 'note.txt'), 'utf8'), 'keep\n');
   rmSync(root, { recursive: true, force: true });
@@ -77,10 +76,32 @@ test('a local checkout with no remote is not reset', () => {
 
 test('production refuses to clone over a non-empty directory', () => {
   const root = mkdtempSync(join(tmpdir(), 'books-dirty-'));
+  const cacheDir = mkdtempSync(join(tmpdir(), 'books-dirty-cache-'));
   writeFileSync(join(root, 'file.txt'), 'x');
-  assert.throws(() => ensureBooksCheckout({ path: root, snapshotIfDirty: false }), /not a git checkout/);
-  assert.equal(ensureBooksCheckout({ path: root, snapshotIfDirty: true, branch: 'main' }), 'snapshot');
+  assert.throws(() => ensureBooksCheckout({ path: root, cacheDir, snapshotIfDirty: false }), /not a git checkout/);
+  assert.equal(ensureBooksCheckout({ path: root, cacheDir, snapshotIfDirty: true, branch: 'main' }), 'snapshot');
   assert.equal(git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'main');
+  rmSync(root, { recursive: true, force: true });
+  rmSync(cacheDir, { recursive: true, force: true });
+});
+
+test('git reads its environment from the options, and a known_hosts value pins the host key', () => {
+  const root = mkdtempSync(join(tmpdir(), 'books-env-'));
+  const cacheDir = join(root, 'cache');
+  const userConfig = join(root, 'user.gitconfig');
+  writeFileSync(userConfig, '');
+  const { origin } = originWithCommit(root, 'one', 'one\n');
+  const dest = join(root, 'checkout');
+  const opts = { path: dest, cacheDir, branch: 'main', remote: origin, knownHosts: 'github.com ssh-ed25519 AAAA', deployKey: 'key', env: { ...process.env, GIT_CONFIG_GLOBAL: userConfig } };
+  assert.equal(ensureBooksCheckout(opts), 'cloned');
+  assert.match(readFileSync(userConfig, 'utf8'), /safe/, 'safe.directory goes to the configured global file');
+  assert.equal(readFileSync(join(cacheDir, 'books_known_hosts'), 'utf8'), 'github.com ssh-ed25519 AAAA\n');
+  assert.throws(() => new GitMirror({ ...opts, deployKey: '/does/not/exist' }), /books_deploy_key path does not exist/);
+  const mirror = new GitMirror(opts);
+  assert.equal(mirror.exists(mirror.tip(), 'README.md'), true);
+  assert.equal(mirror.exists(mirror.tip(), 'missing.md'), false);
+  assert.equal(mirror.show(mirror.tip(), 'missing.md'), null);
+  assert.equal(mirror.isAncestor(mirror.tip()), true);
   rmSync(root, { recursive: true, force: true });
 });
 });
