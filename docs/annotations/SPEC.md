@@ -2027,10 +2027,10 @@ If the node itself is gone, first reprovision the VPS, install k3s and bootstrap
 |---|---|
 | `render(markdown, options)` | Rendering for the reading view, with the source map |
 | DOM range ↔ block offsets | Done in the annotation app's browser script (`interface/scripts/studio.ts`) |
-| `renderedRangeToSource`, `sourceRangeToRendered` (`src/sourcemap.ts`) | Block offsets ↔ source range (UTF-16 and code points) |
-| `normalizeSource` (`src/text.ts`) | Normalization of section 5.2 |
-| `getCategories`, `resolveCategories`, `loadBaseCategories`, `loadBookCategories` (`src/categories.ts`) | Resolved category list |
-| `PROTECTED_CATEGORIES` (`src/categories.ts`) | `['structure', 'fact_check', 'example']` |
+| `renderedRangeToSource`, `sourceRangeToRendered` (`src/modules/reading/domain/sourcemap.ts`) | Block offsets ↔ source range (UTF-16 and code points) |
+| `normalizeSource` (`src/shared/anchoring/text.ts`, re-exported by the reading module) | Normalization of section 5.2 |
+| `getCategories`, `resolveCategories`, `loadBaseCategories`, `loadBookCategories` (`src/modules/reading/domain/categories.ts`, loaders in `infrastructure/categories.ts`) | Resolved category list |
+| `PROTECTED_CATEGORIES` (`src/modules/reading/domain/categories.ts`) | `['structure', 'fact_check', 'example']` |
 
 ### 16.2 To build
 

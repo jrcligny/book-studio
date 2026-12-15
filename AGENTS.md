@@ -8,6 +8,7 @@ Instructions for any coding agent working in this repository. `CLAUDE.md`, `.cur
 book-studio/
   src/modules/annotation/  Astro SSR UI, JSON API, MCP server (schema annotation)
   src/modules/reading/     Markdown renderer, source map, book configuration, categories
+                           (domain/ pure, infrastructure/ file loaders; entries index.ts, server.ts, browser.ts)
   src/shared/anchoring/    content anchors (exact, prefix, suffix, fuzzy hunk, triage), pure
   src/shared/git/          read-only git mirror
   src/config/              reads process.env once at startup

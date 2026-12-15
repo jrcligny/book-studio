@@ -9,7 +9,7 @@ import {
   normalizeSource,
   render,
   type Category,
-} from '#modules/reading';
+} from '#modules/reading/server';
 import { captureQuote, cpLen, locateQuote, reanchor, zoneRange, sectionRange, type Quote } from '#shared/anchoring';
 import type { AppConfig } from '../../../config/config.ts';
 import { Validation } from '../domain/errors.ts';

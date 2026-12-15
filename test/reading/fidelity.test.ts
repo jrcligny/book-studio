@@ -1,8 +1,7 @@
 // Fidelity: every source map run links a rendered text to the identical passage of the .md file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { render } from '../../src/modules/reading/render.ts';
-import { renderedRangeToSource, sourceRangeToRendered } from '../../src/modules/reading/sourcemap.ts';
+import { render, renderedRangeToSource, sourceRangeToRendered } from '#modules/reading';
 import { allPages, blockTexts, CORPUS, read } from './helpers.ts';
 
 const pages = allPages();

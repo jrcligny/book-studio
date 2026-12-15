@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classify, bookFromReadme, compareBookWithReadme, loadBook, listBooks } from '../../src/modules/reading/books.ts';
-import { resolveCategories, getCategories, PROTECTED_CATEGORIES } from '../../src/modules/reading/categories.ts';
+import {
+  bookFromReadme, classify, compareBookWithReadme, getCategories, listBooks, loadBook, PROTECTED_CATEGORIES, resolveCategories,
+} from '#modules/reading/server';
 import { CORPUS, ROOT } from './helpers.ts';
 
 test('classify: English role-based slugs', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { render } from '../../src/modules/reading/render.ts';
+import { render } from '#modules/reading';
 
 test('GitHub-compatible heading anchors, duplicates suffixed', () => {
   const r = render('# Chapitre 2. La régression linéaire : une somme\n\n## La décision\n\n## La décision');

@@ -1,8 +1,5 @@
-// Annotation categories: shared base list + per-book changes.
+// Annotation categories: shared base list + per-book changes. No file access.
 // Normative rules: docs/annotations/SPEC.md §6.1 (branch docs/annotation-spec).
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-import YAML from 'yaml';
 import type { Category } from './types.ts';
 
 /** Categories the AI scope guard relies on (SPEC §11.7): never removable. */
@@ -50,19 +47,4 @@ export function resolveCategories(base: Category[], book: BookCategories | null)
   const missing = PROTECTED_CATEGORIES.filter((p) => !list.some((c) => c.id === p));
   if (missing.length) throw new Error(`protected categories missing: ${missing.join(', ')} (with extends: none, add them back)`);
   return list;
-}
-
-export function loadBaseCategories(root: string): Category[] {
-  const p = join(root, 'annotations', 'categories.base.yml');
-  return (YAML.parse(readFileSync(p, 'utf8')).categories ?? []) as Category[];
-}
-
-export function loadBookCategories(root: string, bookId: string): BookCategories | null {
-  const p = join(root, bookId, 'annotation-categories.yml');
-  return existsSync(p) ? (YAML.parse(readFileSync(p, 'utf8')) as BookCategories) : null;
-}
-
-/** Resolved category list of a book (annotation tool API). */
-export function getCategories(bookId: string, root: string): Category[] {
-  return resolveCategories(loadBaseCategories(root), loadBookCategories(root, bookId));
 }
