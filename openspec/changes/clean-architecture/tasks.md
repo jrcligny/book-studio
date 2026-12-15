@@ -59,8 +59,8 @@
 
 ## 9. HTTP split
 
-- [ ] 9.1 Route table, REST handlers, and an MCP adapter that call the same use cases
-- [ ] 9.2 Move the HTML out of `session.ts` into a view module
+- [x] 9.1 Route table, REST handlers, and an MCP adapter that call the same use cases
+- [x] 9.2 Move the HTML out of `session.ts` into a view module
 
 ## 10. Layering
 
