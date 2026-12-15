@@ -22,6 +22,8 @@ jobs:
       DATABASE_URL: postgres://annot:annot@127.0.0.1:5432/annot
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,10 +31,24 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Architecture
+        run: npm run arch
+      - name: Policy
+        env:
+          POLICY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run policy
+      - name: Warn when code changes without specs
+        if: github.event_name == 'pull_request'
+        env:
+          POLICY_BASE: ${{ github.event.pull_request.base.sha }}
+          NO_SPEC_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'no-spec-change') && 'true' || 'false' }}
+        run: node scripts/check-spec-pairing.mjs
       - name: OpenSpec and example.jsonl
         run: npm run validate:specs
       - name: reader tests against the books repository
         run: |
-          git clone --depth 1 --branch feat/reader https://github.com/jrcligny/ai-generated-books.git /tmp/ai-generated-books
+          git clone --depth 1 --branch main https://github.com/jrcligny/ai-generated-books.git /tmp/ai-generated-books
           READER_ROOT=/tmp/ai-generated-books npm run test:reader
       - run: npm test

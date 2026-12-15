@@ -60,7 +60,7 @@ Dependencies point inward.
 npm run typecheck && npm run lint && npm run arch && npm test && npm run validate:specs
 ```
 
-`npm test` needs Postgres 16 (`postgres://annot:annot@127.0.0.1:5432/annot`). `typecheck`, `lint`, and `arch` arrive with the clean-architecture change; until those scripts exist, run `npm test` and `npm run validate:specs`.
+`npm test` needs Postgres 16 (`postgres://annot:annot@127.0.0.1:5432/annot`).
 
 ## Decisions
 

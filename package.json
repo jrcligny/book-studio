@@ -12,6 +12,9 @@
   "scripts": {
     "validate:specs": "node scripts/validate-specs.mjs",
     "typecheck": "npm run typecheck -w @book-studio/anchoring && npm run typecheck -w @book-studio/platform && npm run typecheck -w @jrcligny/reader && npm run typecheck -w @book-studio/annotation",
+    "lint": "eslint .",
+    "arch": "depcruise --config .dependency-cruiser.cjs packages modules",
+    "policy": "node scripts/check-policy.mjs",
     "publish:specs": "bash scripts/publish-specs.sh",
     "test": "npm run test -w @book-studio/anchoring && npm run test -w @book-studio/platform && npm run test -w @book-studio/annotation",
     "test:reader": "npm run test -w @jrcligny/reader",
@@ -24,6 +27,9 @@
     "@fission-ai/openspec": "^2.3.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
-    "typescript": "^5.9.3"
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
   }
 }
