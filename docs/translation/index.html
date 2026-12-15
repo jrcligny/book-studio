@@ -1,0 +1,1120 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Translation design · book-studio</title><meta name="description" content="Behavioral specifications for book-studio, generated from the OpenSpec files in the repository."><link rel="icon" href="/book-studio/favicon.svg" type="image/svg+xml"><script>
+      (function () {
+        var stored = localStorage.getItem('book-studio-theme');
+        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = stored === 'dark' || (stored !== 'light' && systemDark);
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script><link rel="stylesheet" href="/book-studio/_astro/Base.YOneSenk.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Contents</button><a class="brand" href="/book-studio/">book<span>-studio</span></a><span class="spacer"></span><button class="theme" type="button" id="theme-toggle">Theme</button><a href="https://github.com/jrcligny/book-studio">GitHub</a></header><div class="backdrop" data-close-nav></div><div class="shell"><nav id="sidebar" class="nav" aria-label="Specifications"><p>Specs</p><a href="/book-studio/">Overview</a><a href="/book-studio/specs/reader/"><span>Reader</span><span class="muted">10</span></a><a href="/book-studio/specs/annotations/"><span>Annotations</span><span class="muted">21</span></a><a href="/book-studio/specs/anchoring/"><span>Anchoring</span><span class="muted">9</span></a><a href="/book-studio/specs/reconcile/"><span>Reconcile</span><span class="muted">9</span></a><a href="/book-studio/specs/mcp/"><span>MCP</span><span class="muted">6</span></a><a href="/book-studio/specs/exports/"><span>Exports</span><span class="muted">8</span></a><a href="/book-studio/specs/translation/"><span>Translation</span><span class="muted">11</span></a><p>Design docs</p><a href="/book-studio/docs/annotations/">Annotation specification</a><a href="/book-studio/docs/reader/">Reader specification</a><a href="/book-studio/docs/translation/" aria-current="page">Translation design</a><a href="/book-studio/docs/exports/">Exports design</a><a href="/book-studio/docs/schema/">Event schema</a><a href="/book-studio/docs/example/">Sample export</a></nav><main id="content" class="main"><div class="wrap"><p class="status">Rendered from docs/translation/DESIGN.md</p><h1>Translation design</h1><p><a href="https://github.com/jrcligny/book-studio/blob/main/docs/translation/DESIGN.md">View source on GitHub</a></p><article class="prose"><h1 id="manual-translation-of-the-books-design-proposal">Manual translation of the books: design proposal</h1>
+<p>Behavioral requirements for the decisions already recorded are in <a href="/book-studio/specs/translation/">openspec/specs/translation</a>. This document remains the design, including the checks, the data model, and the one open rendering question in §17.</p>
+<p>Status: <strong>proposal</strong>, for discussion. The decisions listed in section 0.1 are recorded; one rendering sub-question remains in section 17; everything else in that list is now decided. Nothing is built. Implementation of this design is a <strong>later phase</strong>: the repository-wide order is reader, annotation MVP, export add-ons, then translation (see the <a href="https://github.com/jrcligny/book-studio/blob/main/README.md" rel="noopener noreferrer">README</a>). It extends the two existing specifications of <code>jrcligny/book-studio</code>:</p>
+<ul>
+<li>the annotation service: <a href="/book-studio/docs/annotations/">`docs/annotations/SPEC.md`</a>, referred to below as <strong>the annotation SPEC</strong> (events in Postgres, content-based anchoring, triage, polling of the default branch, MCP, k3s on an OVH VPS behind Cloudflare);</li>
+<li>the reader: <a href="/book-studio/docs/reader/">`docs/reader/SPEC.md`</a>, referred to as <strong>the reader SPEC</strong> (unified/remark/rehype renderer, <code>data-sid</code> source map, Astro site, shadcn/ui).</li>
+</ul>
+<p>It answers question 21 of the annotation SPEC (&quot;Manual translation of each book&quot;). Language rule of the project is unchanged: this document is in English, the books are in French, and the translations are editorial content.</p>
+<p>Marking: <strong>Recommendation</strong> is what I would build; <strong>Alternative</strong> is what I considered and rejected, with the reason; <strong>Challenge</strong> is a point where I disagree with, or want to test, the brief. <strong>Decision</strong> is a choice the owner has already made. Section 17 lists the questions that remain open.</p>
+<p>Facts about the current corpus (measured on <code>feat/reader</code> at <code>fa980fa</code>, prose outside fenced code, README/PLAN/STYLE excluded) are marked <em>measured</em>. Claims about rejected external tools come from their public documentation, read on 2026-12-06 (sources in section 15).</p>
+<h2 id="0-summary">0. Summary</h2>
+<h3 id="01-decisions-already-recorded">0.1 Decisions already recorded</h3>
+<ul>
+<li><strong>Language.</strong> English only, <code>en-US</code> spelling, directory and URL prefix <code>en</code>. The data model stays language-aware (<code>lang</code> on events, state rows and annotation filters) so a later language would not force a schema change, but no other language is in scope and no multi-language UI is designed.</li>
+<li><strong>Translator.</strong> Jean-Rémy alone. No separate reviewer, no multi-user assignment, no distinct-reviewer rule. Self-review is allowed.</li>
+<li><strong>AI.</strong> Review only: after the human has written a segment, Grok (via MCP) proposes findings (omissions, terminology, consistency). Humans decide. The checker is on by default. No AI drafting, and no machine-translation service (DeepL, Google Translate, or similar).</li>
+<li><strong>Tooling.</strong> Everything is built in book-studio. No external CAT or localization platform, and no PO or XLIFF export or import as a requirement (section 10).</li>
+<li><strong>Pilot.</strong> The first chapter translated by hand, before any code, is Chapter 3 of <em>De l&#39;assistant à l&#39;agent</em> (<code>construire-agent-conversationnel/04-ch03.md</code>, piece id <code>chapter-3</code>). See section 2.3.</li>
+<li><strong>English book slugs.</strong> Book slugs are translated in English URLs. Piece ids (<code>chapter-3</code>, <code>preface</code>, <code>glossary</code>, …) stay identical. See section 11.1.</li>
+<li><strong>Code and prompts.</strong> Code examples and quoted prompts are translated into English. French string literals, comments, prompts and identifiers become translatable; a fenced block is one segment. See section 3.3.</li>
+<li><strong>Where it lives.</strong> The translation feature is implemented in <code>jrcligny/book-studio</code>, as the <code>modules/translation</code> module (section 0.3).</li>
+<li><strong>Two modules.</strong> Translation and annotation are separate modules. They share only the reader, the anchoring library and a thin platform layer. Neither imports the other (section 0.3).</li>
+<li><strong>Priority.</strong> Translation is built after the reader, the annotation MVP, and the export add-ons. The Chapter 3 pilot remains the first translation <em>step</em>, but it is not the next work on the repository (section 16).</li>
+<li><strong>Credit.</strong> Each English book has a colophon: “Translated by Jean-Rémy Cligny. AI-assisted review.” No origin proportions are shown (section 11.6).</li>
+<li><strong>Publishing in T3.</strong> A dedicated GitHub identity (a bot account or a fine-grained token) that only opens pull requests on branches touching <code>i18n/**</code>. Decision D7 of the annotation SPEC is amended for the translation module accordingly. Phase T2 still uses a patch bundle and does not need that credential (section 5.5).</li>
+<li><strong>Re-review after <code>still_valid</code>.</strong> When a <em>substantive</em> source change is confirmed still valid, <code>workflow</code> drops back to <code>translated</code> and the segment needs a fresh self-review. A typographic or otherwise non-substantive confirmation leaves <code>workflow</code> unchanged (section 6.2).</li>
+<li><strong>Partial publication.</strong> A chapter may appear in English before every segment is done. The default rendering (pending confirmation, section 17) is: untranslated or stale segments are shown in French, with a visible “not yet translated” marker and <code>lang=&quot;fr&quot;</code>; the chapter shows translation progress (section 11.2).</li>
+<li><strong>English style.</strong> The English edition follows the O&#39;Reilly guide, including title case for heading levels A and B (section 3.9).</li>
+</ul>
+<h3 id="02-recommendations-that-still-stand">0.2 Recommendations that still stand</h3>
+<ol>
+<li><strong>Unit.</strong> The <strong>Markdown leaf block</strong> (paragraph, heading, list item, table cell, caption, callout paragraph, Mermaid label), not the sentence. Blocks are identified like annotations are: by content (hash plus a fuzzy match to the previous revision), not by position.</li>
+<li><strong>Storage: git is the source of truth for translated text; Postgres is the workspace.</strong> Published translations are Markdown files in the books repository, <code>&lt;book&gt;/i18n/en/&lt;file&gt;.md</code>, with the <strong>same block skeleton as the source</strong> and a small lock file of source hashes. The service holds drafts, workflow state, review, translation memory and history, and publishes by pull request. Phase T1 needs no service at all. Paths keep a <code>lang</code> segment (<code>en</code>) because the model is language-aware.</li>
+<li><strong>Stale detection</strong> is the annotation triage again: a source block changed, so its translation is <em>stale</em>; a human keeps it, updates it or retranslates it. Never inferred, never blocking a merge. A substantive change confirmed still valid still needs a fresh self-review (section 6.2).</li>
+<li><strong>Terminology.</strong> <code>glossary.yml</code> gets a per-language block (<code>i18n.en</code>), checked deterministically against every segment. The translation memory is a Postgres trigram index over reviewed segments, nothing more.</li>
+<li><strong>Annotations on translations come for free</strong>, because the target text is in git: an annotation on <code>&lt;book&gt;/i18n/en/03-ch02.md</code> is an ordinary annotation, plus a <code>lang</code> dimension and a translation category list.</li>
+<li><strong>Site.</strong> French URLs stay <code>/&lt;book-id&gt;/&lt;piece&gt;/</code>. English URLs are <code>/en/&lt;english-slug&gt;/&lt;piece&gt;/</code> (translated book slug, identical piece ids), with a French ↔ English switcher. A chapter may be published in English while some segments are still French (section 11.2). Site chrome stays English.</li>
+<li><strong>Challenge on the premise.</strong> About <strong>114,000 words</strong> of prose (<em>measured</em>) is roughly 40 to 60 working days for one translator at 2,000 to 3,000 words a day, plus about a week for translating and re-running the code (section 1.5). Two of the three books are still being written. The Chapter 3 pilot and a translate-after-review rule (section 2.3) remain the first translation steps, once this phase starts.</li>
+</ol>
+<h3 id="03-module-boundary">0.3 Module boundary</h3>
+<p><strong>Decision:</strong> annotation and translation are two different modules in the <code>book-studio</code> monorepo. The layout and the dependency rules are the same as in the <a href="https://github.com/jrcligny/book-studio/blob/main/README.md" rel="noopener noreferrer">README</a> and in annotation SPEC §3.5–3.6.</p>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Renderer, source maps, site shell</td>
+<td><code>packages/reader</code></td>
+</tr>
+<tr>
+<td>Content-based anchors (exact + prefix + suffix, fuzzy hunk apply, triage primitives)</td>
+<td><code>packages/anchoring</code></td>
+</tr>
+<tr>
+<td>Access JWT, git mirror, ULID, event-envelope helpers</td>
+<td><code>packages/platform</code></td>
+</tr>
+<tr>
+<td>Annotation tables, events, UI routes, MCP tools</td>
+<td><code>modules/annotation</code> (Postgres schema <code>annotation</code>)</td>
+</tr>
+<tr>
+<td>Translation tables, events, UI routes, MCP tools</td>
+<td><code>modules/translation</code> (Postgres schema <code>translation</code>)</td>
+</tr>
+<tr>
+<td>Book PDF, cheat sheets</td>
+<td><code>addons/*</code> (see <a href="/book-studio/docs/exports/">exports DESIGN</a>)</td>
+</tr>
+</tbody></table>
+<p><strong>Neither module imports the other.</strong> Shared behaviour goes down into <code>packages/*</code>. A translation worker does not call annotation code to re-anchor, and an annotation worker does not call translation code to mark a segment stale. They may both run in the same cluster and the same Postgres instance; they still use separate schemas, job tables and MCP tool sets.</p>
+<p>Annotations on translated text are described in section 12.4: the annotation module sees a file path, not a translation object.</p>
+<h2 id="1-goal-and-scope">1. Goal and scope</h2>
+<h3 id="11-goals">1.1 Goals</h3>
+<ol>
+<li>A human can produce, review and publish an English edition of each book, from an iPad, with the same reading experience as the French edition.</li>
+<li>The translation never drifts silently: when the French changes, the affected English blocks are found and a human decides.</li>
+<li>Terminology is consistent inside a book and across the three books.</li>
+<li>The translated text is portable: a plain Markdown tree in git, readable without the service.</li>
+<li>The data model stays language-aware (<code>lang</code>), but English (<code>en-US</code>) is the only language in scope.</li>
+</ol>
+<h3 id="12-non-goals">1.2 Non-goals</h3>
+<ul>
+<li>A general-purpose localization platform (no software strings, no plurals, no screenshots).</li>
+<li>Machine translation, AI drafting, and any machine-translation service (DeepL, Google Translate, or similar). The books are already AI-generated; the point of a manual translation is a human-owned second text. The only AI is the review-only checker of section 1.4, through MCP.</li>
+<li>Translating the <em>site chrome</em>: it is already English, and no other language is in scope, so there is no message catalog.</li>
+<li>Collaboration, assignment, or a distinct-reviewer workflow. Jean-Rémy translates alone. Cloudflare Access plus the principal allowlist (annotation SPEC §14.3) stay the identity model.</li>
+</ul>
+<h3 id="13-target-languages">1.3 Target languages</h3>
+<p><strong>Decision:</strong> English only, with <code>en-US</code> spelling, in line with the O&#39;Reilly guide that <code>STYLE.md</code> follows. The directory and the URL prefix are <code>en</code>. BCP 47 tags are used where a language is named (<code>en-US</code> for spelling, <code>en</code> for paths, <code>lang: &quot;en&quot;</code> in events). The <code>lang</code> field stays in the data model so the schema is not English-hardcoded, but no other language is designed: no message catalogs, no switcher beyond French ↔ English, no per-locale UI.</p>
+<h3 id="14-where-the-ai-fits">1.4 Where the AI fits</h3>
+<p><strong>Decision:</strong> the AI is a <strong>checker only</strong>, on by default. After the human saves a segment, Grok (via MCP) compares source and target and <strong>proposes</strong> findings: omission, addition, mistranslation, untranslated French, term drift, inconsistency with earlier choices. Each finding is a <code>commented</code> event with a <code>verdict</code>, as in annotation SPEC §11.6. A human accepts or dismisses each. The AI never writes <code>translated</code>, never fills the target field, and never triages.</p>
+<p><strong>Out of scope:</strong> AI drafting of a translation, and any machine-translation service (DeepL, Google Translate, or similar). A drafted suggestion would anchor the translator on fluent but unowned wording, and the owner has ruled it out. Segment <code>origin</code> is therefore <code>human</code>, <code>tm</code>, <code>rule</code> or <code>git_import</code> — never <code>mt_accepted</code> or <code>mt_edited</code>.</p>
+<p>The service does not call a model itself (no API key, no spend). Saved segments that have not yet been checked are listed through MCP; the owner starts Grok, which records findings. That is &quot;on by default&quot;: checking is part of the normal workflow, not an opt-in extra.</p>
+<p><strong>Challenge (kept): the French is itself AI-generated.</strong> A human translating AI prose gets no authorial intent to preserve. The cheaper alternative for the owner&#39;s real goal (a good English edition) may be to <em>regenerate</em> English from the book plan and style guide, then run the existing annotation review on it. I do not recommend dropping the manual path, since the owner asked for it, and a translation keeps the two editions structurally aligned, but the owner should know that this alternative needs none of this design. A pilot (section 16, phase 0) gives the real numbers for both.</p>
+<h3 id="15-size-of-the-job">1.5 Size of the job</h3>
+<p><em>Measured</em> prose, outside code, README, PLAN and STYLE:</p>
+<table>
+<thead>
+<tr>
+<th>Book</th>
+<th>Status in <code>books.yml</code></th>
+<th>Prose words</th>
+<th>Leaf blocks (approx.)</th>
+<th>Glossary entries</th>
+<th>Mermaid diagrams</th>
+<th>Fenced blocks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>construire-agent-conversationnel</code></td>
+<td>complete</td>
+<td>66,800</td>
+<td>1,800</td>
+<td>170</td>
+<td>10</td>
+<td>15</td>
+</tr>
+<tr>
+<td><code>construire-coding-agent</code></td>
+<td>in progress</td>
+<td>31,000</td>
+<td>840</td>
+<td>23</td>
+<td>2</td>
+<td>43</td>
+</tr>
+<tr>
+<td><code>fondamentaux-machine-learning</code></td>
+<td>in progress</td>
+<td>16,700</td>
+<td>600</td>
+<td>60</td>
+<td>0</td>
+<td>48</td>
+</tr>
+<tr>
+<td>Total</td>
+<td></td>
+<td>114,500</td>
+<td>about 3,300</td>
+<td>253</td>
+<td>12</td>
+<td>106</td>
+</tr>
+</tbody></table>
+<p>Block counts are approximate (lists counted as one block, table cells counted by row): a real segmenter will give 3,000 to 6,000 segments depending on list and table granularity. At a professional rule of thumb of 2,000 to 3,000 words per day, one person — and the translator is Jean-Rémy alone — needs roughly <strong>40 to 60 working days</strong> of prose for everything, and about 25 to 35 for the complete book alone. A second-person review would roughly double that; self-review plus the AI checker still add time, but not a full second pass by someone else.</p>
+<p>Translating the code adds a noticeable but smaller amount on top of that. <em>Measured</em> fenced blocks, excluding Mermaid (already counted as diagrams in section 3.5):</p>
+<table>
+<thead>
+<tr>
+<th>Book</th>
+<th>Fences (non-Mermaid)</th>
+<th>Lines of code or output</th>
+<th>Runnable Python + output pairs</th>
+<th>French in the code</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>construire-agent-conversationnel</code></td>
+<td>5 (1 system prompt, 2 JSON tool examples, 2 PowerShell)</td>
+<td>197 including Mermaid; about 70 without</td>
+<td>none in the book</td>
+<td>the prompt, JSON names and descriptions (<code>verifier_disponibilite_livre</code>, <code>titre</code>), one PowerShell comment</td>
+</tr>
+<tr>
+<td><code>construire-coding-agent</code></td>
+<td>41 (20 Python, 20 output, 1 Dockerfile)</td>
+<td>1,280</td>
+<td>20, all with <code>print</code> and a following output fence</td>
+<td>comments, user-facing strings and some identifiers (<code>lire_fichier</code>)</td>
+</tr>
+<tr>
+<td><code>fondamentaux-machine-learning</code></td>
+<td>48 (24 Python, 24 output)</td>
+<td>479</td>
+<td>24, all NumPy / scikit-learn listings with a following output fence</td>
+<td>almost none: identifiers and library names are already English</td>
+</tr>
+</tbody></table>
+<p>That is about forty-four executable listings to re-run after translation, and a few hundred lines of identifiers and strings to keep consistent across chapters. I would add about <strong>a week</strong> (roughly five working days) for the code itself: a day for the complete book (JSON, prompts, Mermaid labels), three to four for <em>Construire un coding agent</em> (the bulk of the identifiers and the 20 runs), and a day for the machine-learning listings (mostly a mechanical re-run). The prose estimate becomes roughly <strong>45 to 65 working days</strong> in total. The companion workshop repository of the complete book (<code>jrcligny/workshops-build-conversational-agent</code>) is extra and is not in that figure (section 3.3).</p>
+<h2 id="2-sequencing-what-to-translate-and-when">2. Sequencing: what to translate, and when</h2>
+<h3 id="21-translate-after-review-challenge">2.1 Translate after review (Challenge)</h3>
+<p>Two of three books are still changing, and the annotation tool exists to change them. Translating a block that a reviewer has just flagged as unclear wastes the translation. <strong>Recommendation:</strong> a chapter is <em>ready for translation</em> only when it has no open annotation of severity <code>major</code> or above and no pending triage (both are queries on the annotation projection, annotation SPEC §4.4). The translation view shows the number of open annotations on each source block; the translator may still proceed, but sees the warning. The same rule feeds the roadmap: begin with <code>construire-agent-conversationnel</code> (complete, largest, most stable).</p>
+<h3 id="22-translation-as-a-review-pass-on-the-source">2.2 Translation as a review pass on the source</h3>
+<p>Translating is the closest reading a chapter ever gets. The editor offers a <em>translator&#39;s query</em> on any source block that creates an ordinary annotation on the <strong>French</strong> source with a base category <code>translator_query</code> (added to <code>categories.base.yml</code>, expected action: clarify or fix the source). When the French is fixed, the translation of that block goes stale and enters the triage queue (section 6): the loop is closed with machinery that already exists.</p>
+<h3 id="23-a-pilot-before-anything-is-built">2.3 A pilot before anything is built</h3>
+<p><strong>Decision:</strong> the pilot is Chapter 3 of <code>construire-agent-conversationnel</code> (<code>04-ch03.md</code>, piece id <code>chapter-3</code>, title <em>Du modèle à l&#39;assistant : rôles, consignes et harness</em>), translated by hand into <code>&lt;book&gt;/i18n/en/</code>, with no tooling except the rules of this document.</p>
+<p>The earlier draft of this document had suggested a short chapter of <em>Fondamentaux du Machine Learning</em> if a smaller pilot was wanted; the owner chose the complete book instead. Chapter 3 is the chapter I would pick inside that book: about 3,500 words of prose, close to the 4,000–5,000-word size this section originally aimed at; it is early in Part I, so the glossary gets real use, without being one of the 5,000-word chapters later on; and it contains a complete French system prompt (<em>Exemple 3-1</em>) and a Mermaid diagram with French labels, which exercises the decision to translate prompts and diagrams, without depending on the runnable-Python tooling that the other two books need.</p>
+<p>Measure the throughput, the pain points, and the quality. That remains the recommended first <em>translation</em> step, before translation tooling is written: it is the only way to replace the throughput estimate above with a real figure, and it informs the remaining questions in section 17 that are about effort, not design. It is <strong>not</strong> the next work on the repository. It comes after the reader, the annotation MVP, and the export add-ons (section 16).</p>
+<h2 id="3-the-unit-of-translation">3. The unit of translation</h2>
+<h3 id="31-recommendation-the-markdown-leaf-block">3.1 Recommendation: the Markdown leaf block</h3>
+<p>A <em>segment</em> is one <strong>leaf block</strong> of the source: a heading, a paragraph, a list item&#39;s paragraph, a blockquote paragraph (the callout label line and the callout body are separate blocks), a table cell, a figure or table caption line, and the translatable strings of a Mermaid diagram (section 3.5). Segments are what <code>data-sid</code> already marks in the rendered HTML (reader SPEC §5.2), so the editor, the reading view and the annotation layer all see the same units.</p>
+<p><strong>Alternative: sentences.</strong> Sentence-level segments give better translation-memory hits and a finer stale signal, which is why classic CAT tools default to them. Rejected as the <em>unit of storage</em> for three reasons: French and English regroup sentences freely, so 1:1 sentence alignment breaks constantly in prose of this kind; sentence segmentation of French technical prose (abbreviations, <code>chap.</code>, decimals with a comma, code spans) is a source of silent errors; and a 1:1 block skeleton is what lets the target be a plain Markdown file (section 5). Sentences remain useful <em>inside</em> a block: the editor may highlight the sentence of the source that matches the cursor, and the memory may search by sentence (section 9).</p>
+<p><strong>Alternative: whole files or sections.</strong> Too coarse: a one-word fix in the French would stale a whole chapter.</p>
+<h3 id="32-what-counts-as-translatable">3.2 What counts as translatable</h3>
+<table>
+<thead>
+<tr>
+<th>Block kind</th>
+<th>Treatment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Heading, paragraph, list item, blockquote paragraph</td>
+<td>Translatable segment.</td>
+</tr>
+<tr>
+<td>Table cell</td>
+<td>One segment per cell with the column header as context. Cells with no letters (numbers, <code>—</code>, symbols) are <code>copy</code>.</td>
+</tr>
+<tr>
+<td>Caption (<code>*Exemple 2-1. …*</code>, <code>*Tableau 7-1. …*</code>)</td>
+<td>Segment of kind <code>caption</code>. The label word and number are checked, not free: <code>Exemple</code>/<code>Example</code>, <code>Tableau</code>/<code>Table</code>, <code>Figure</code>/<code>Figure</code> with the same number.</td>
+</tr>
+<tr>
+<td>Callout label (<code>&gt; **Note**</code>, <code>**Point clé**</code>, <code>**Attention**</code>)</td>
+<td>Segment of kind <code>callout-label</code>, <strong>pre-filled by rule</strong> from a per-locale table in <code>reader.yml</code> (<code>Point clé</code> to <code>Key point</code>, <code>Attention</code> to <code>Warning</code>, <code>Sur le terrain</code> to <code>In the field</code>, and so on). Origin <code>rule</code>; a human only confirms.</td>
+</tr>
+<tr>
+<td>Fenced code (<code>python</code>, <code>bash</code>, <code>json</code>, <code>text</code>, <code>powershell</code>, <code>dockerfile</code>, …)</td>
+<td><strong>Translated</strong> as one segment of kind <code>code</code>. See 3.3.</td>
+</tr>
+<tr>
+<td>Fenced block with no language (program output)</td>
+<td>Segment of kind <code>code-output</code>, kept in lockstep with the code block it follows (3.3).</td>
+</tr>
+<tr>
+<td>Mermaid</td>
+<td>Labels only (3.5).</td>
+</tr>
+<tr>
+<td>Math written as Unicode text (<code>ŷ = b + w x</code>)</td>
+<td><code>copy</code>: no letters beyond symbols is detected by rule; a block mixing words and formulas stays translatable and the formula is protected by the parity check (section 8).</td>
+</tr>
+<tr>
+<td>Raw HTML</td>
+<td>None in the corpus (<em>measured</em>); the segmenter rejects it until needed.</td>
+</tr>
+<tr>
+<td>Generated glossary page</td>
+<td>Not segmented. It is generated from <code>glossary.yml</code> per language (section 9.1).</td>
+</tr>
+</tbody></table>
+<h3 id="33-code-blocks-prompts-and-identifiers">3.3 Code blocks, prompts and identifiers</h3>
+<p><strong>Decision:</strong> the English edition translates code examples and quoted prompts. French string literals, comments, docstrings, prompts and identifiers become translatable. Library names, language keywords, operators, punctuation and already-English identifiers stay as they are (<code>numpy</code>, <code>print</code>, <code>prediction</code>, <code>y</code>). This reverses the earlier rule that code was never modified.</p>
+<p><em>Measured</em> (and detailed in section 1.5): 106 fenced blocks across the three books. <em>Fondamentaux du Machine Learning</em> already uses English identifiers and has almost no French in the code; <em>Construire un coding agent</em> has French comments, strings and identifiers such as <code>lire_fichier</code>; <em>De l&#39;assistant à l&#39;agent</em> has a French system prompt, JSON tool schemas with French names (<code>verifier_disponibilite_livre</code>, <code>titre</code>) and a French PowerShell comment, plus ten Mermaid diagrams (section 3.5).</p>
+<h4 id="one-segment-per-fence">One segment per fence</h4>
+<p><strong>Recommendation:</strong> each fenced block is <strong>one segment</strong> of kind <code>code</code> (or <code>code-output</code> for a language-less fence that records program output), edited as a whole in a code editor (CodeMirror 6 with the fence&#39;s language mode, the same widget family as section 12.1). Do not split the fence into per-line or per-comment segments.</p>
+<p>Why, rather than extracting comments and strings as separate segments:</p>
+<ul>
+<li>A listing is a unit that must parse and, when it is executable, run. Identifiers, strings, comments and the following output fence have to stay consistent with each other; a line-level split would let them drift.</li>
+<li>The reader already treats a fence as one annotatable leaf block (<code>pre</code>, with a single <code>data-sid</code> and a <code>data-src</code> range covering the fence in the Markdown; reader SPEC §5.2). Translation segments, annotations and the source map then share the same unit.</li>
+<li>JSON tool schemas and the conversation traces that follow them share names; a whole-block edit makes that obvious.</li>
+<li>Line-level segments would also stale on every whitespace-only rewrap.</li>
+</ul>
+<p>A &quot;copy structure&quot; action pastes the source fence so the translator starts from working code and edits the French parts in place.</p>
+<p>What is translated inside the fence:</p>
+<ul>
+<li>comments and docstrings;</li>
+<li>string and prompt literals (including the <code>```text</code> system prompt of Chapter 3, and user-facing strings in Python);</li>
+<li>identifiers that are French (<code>lire_fichier</code> → <code>read_file</code>, <code>verifier_disponibilite_livre</code> → <code>check_book_availability</code>, <code>titre</code> → <code>title</code>).</li>
+</ul>
+<p>A per-book <strong>code-term map</strong> in <code>&lt;book&gt;/i18n/i18n.yml</code> records the approved English form of each translated identifier, and is checked like the glossary (section 9). Inline code spans in the prose that contain such an identifier (for example <code>lire_fichier</code>) use the same map: they are the exception to identical-span parity (sections 3.4 and 8).</p>
+<h4 id="verification">Verification</h4>
+<p>Deterministic checks, run on save and in CI (<code>reader check --i18n</code>, section 5.6):</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Every fence</td>
+<td>The fence language is unchanged; the block still opens and closes; no raw Markdown leaked into the fence.</td>
+</tr>
+<tr>
+<td><code>python</code></td>
+<td>The text parses (<code>ast.parse</code>).</td>
+</tr>
+<tr>
+<td><code>json</code></td>
+<td>The text parses (<code>json.loads</code>).</td>
+</tr>
+<tr>
+<td><code>dockerfile</code></td>
+<td>A light syntax check when a checker is available in CI; otherwise the Python/JSON rules do not apply.</td>
+</tr>
+<tr>
+<td><code>mermaid</code></td>
+<td>Labels only (section 3.5); keywords and arrow syntax unchanged.</td>
+</tr>
+<tr>
+<td><code>text</code> (prompts)</td>
+<td>No syntax; terminology, typography and <code>french-left</code> apply.</td>
+</tr>
+<tr>
+<td><code>powershell</code> / <code>bash</code></td>
+<td>No required syntax check in v1 (the only PowerShell in the corpus is a short setup recipe).</td>
+</tr>
+</tbody></table>
+<p><strong>Runnable listings.</strong> <em>Measured:</em> <em>Fondamentaux du Machine Learning</em> has 24 Python listings, each followed by a plain output fence, all using NumPy and scikit-learn and calling <code>print</code>. <em>Construire un coding agent</em> has 20 such pairs (standard library, plus Tree-sitter in some chapters). The conversational-agent book has <strong>no</strong> runnable Python in the Markdown.</p>
+<p>For those 44 pairs, CI runs the English listing (and, as a sanity check, the French source listing) in a controlled environment and compares normalised stdout to the following <code>code-output</code> segment. A listing that needs an optional dependency (Tree-sitter, a network, a writable layout the sandbox cannot provide) is marked <code>run: skip</code> with a reason in <code>i18n.yml</code>, keyed by <code>source_hash</code>; syntax checking still applies. The PowerShell clone-and-sync recipe is not executed (it mutates a machine and needs the network).</p>
+<p>When the translator changes a string or an identifier, they re-run the listing (the editor offers a &quot;run&quot; action for Python) and update the output fence in the same edit. Saving the <code>code</code> segment as <code>translated</code> is blocked while the following <code>code-output</code> is stale or disagrees with a fresh run.</p>
+<h4 id="stale-triage-and-anchors">Stale triage and anchors</h4>
+<p>Code fences follow the same content-based identity and stale triage as any other segment (sections 4 and 6). A change to the French fence, including a comment or a string, hashes the whole block and marks the English fence <code>stale</code>. The <code>code-output</code> that follows is stale when its leading <code>code</code> segment is re-translated or when the French output itself changes. Cosmetic whitespace in the French code is bulk-confirmable, like prose.</p>
+<p>On the English page, <code>data-sid</code> and <code>data-src</code> refer to <code>i18n/en/&lt;file&gt;.md</code>, exactly as for prose. The lock file ties that English <code>pre</code> to the French fence by <code>segment_id</code>. An annotation on English code is an ordinary annotation on the English file (section 12.4); one on the French code stays on the French file. Because the unit is the whole fence, a highlight inside the listing still maps through the existing source map (reader SPEC §5.2) to character offsets in that fence.</p>
+<h4 id="companion-repositories">Companion repositories</h4>
+<p>The complete book points at <code>jrcligny/workshops-build-conversational-agent</code> for its workshops (clone instructions in the appendix). The decision to translate code and prompts applies there too: an English reader who copies a tool name from the chapter and then runs the French workshop would see a mismatch. The workshop tree is a separate repository and is <strong>not</strong> in the 45-to-65-day book estimate; it is translated in step with the chapters that refer to it, under the same identifier map. No other companion repository is linked from the current chapters.</p>
+<h3 id="34-inline-markdown-inside-a-block">3.4 Inline Markdown inside a block</h3>
+<p>Inside a segment the translator edits <strong>raw Markdown text</strong>, not a tag soup:</p>
+<ul>
+<li><strong>Recommendation:</strong> the target block is raw Markdown, with the source block displayed rendered <em>and</em> in raw form. The tool checks <strong>inline parity</strong>: same number and order of code spans, links (identical destination, after cross-reference mapping), emphasis markers balanced, same footnote labels, no raw HTML introduced. A code span is identical to the source, except when its text is a key of the code-term map (section 3.3): then the approved English identifier is required. A &quot;copy structure&quot; button inserts the source&#39;s next code span, link or emphasis opener at the cursor.</li>
+<li><strong>Alternative: XLIFF-style inline codes</strong> (<code>&lt;g id=&quot;1&quot;&gt;…&lt;/g&gt;</code>, numbered placeholders). Tags are safer for a CAT engine and miserable to type on an iPad. Rejected for the editor. No CAT exchange format is in scope (section 10).</li>
+</ul>
+<h3 id="35-mermaid">3.5 Mermaid</h3>
+<p>The corpus has 12 Mermaid blocks (<em>measured</em>). Their text is in node labels and edge labels, in French in at least 8 of them.</p>
+<p><strong>Recommendation:</strong> extract labels with a small Mermaid-aware pass (quoted node labels <code>A[&quot;…&quot;]</code>, <code>A[…]</code>, edge labels <code>--&gt;|…|</code>, subgraph titles, <code>title</code>, participant aliases in sequence diagrams); each label is a segment of kind <code>mermaid-label</code>; the target block is the source block with only those labels substituted. Everything else (keywords, ids, arrows) is guaranteed unchanged by the same byte-for-byte check as code. <strong>Alternative:</strong> translate the diagram as one opaque block, by hand. Works for 12 diagrams, and it is the fallback when the extractor cannot parse a diagram.</p>
+<h3 id="36-tables">3.6 Tables</h3>
+<p>One segment per translatable cell, with the column header and the row&#39;s first cell as context. The reordered-rows problem that Weblate documents for Markdown tables (identical strings lose context when rows move) does not arise, because identity comes from content and neighbours (section 4), not from a line number.</p>
+<h3 id="37-cross-references-anchors-and-links">3.7 Cross-references, anchors and links</h3>
+<p>The reader recognises French cross-references (<code>Chapitre 4</code>, <code>chap. 4</code>, <code>Figure 2-1</code>, <code>Tableau 7-1</code>, <code>partie II</code>, <code>annexe A</code>; reader SPEC §6.6) and French callout labels. A translated text must resolve to the same targets. <strong>Recommendation:</strong></p>
+<ol>
+<li>Per-locale recognition tables in <code>reader.yml</code> (<code>locales.en.crossrefs</code>: <code>Chapter 4</code>, <code>Chapters 7 and 8</code>, <code>Figure 2-1</code>, <code>Table 7-1</code>, <code>Example 3-1</code>, <code>Part II</code>, <code>Appendix A</code>; <code>locales.en.callouts</code>).</li>
+<li><strong>Anchors are language-neutral.</strong> The <code>id</code> of a heading in the English page is computed from the <strong>source heading</strong> (the French slug), not from the English heading, so <code>#la-forme-close</code> is the same fragment in both editions and links between pages never depend on the translation. The English slug may be added as a second id later. Link destinations in the target must equal those of the source (the parity check).</li>
+<li>Links to other Markdown files (<code>NN-x.md#anchor</code>) keep their destination; the renderer rewrites them to the page URL of the <strong>same language</strong> when the target page exists, otherwise to the French page.</li>
+<li>A piece&#39;s <code>id</code> is the URL segment and is language-neutral (<code>chapter-2</code>); only the book slug may differ (section 11.1).</li>
+</ol>
+<h3 id="38-the-bilingual-term-pattern-a-content-problem">3.8 The bilingual-term pattern (a content problem)</h3>
+<p>The French books introduce a term with its English equivalent: <code>Une *régression linéaire* (*linear regression*) décide que…</code>. The reader detects this pattern and gives the first occurrence a <code>def-&lt;id&gt;</code> anchor. In English the parenthetical is redundant. <strong>Recommendation:</strong> the translator writes <code>A *linear regression* decides that…</code>; the segment may legitimately <strong>drop</strong> the parenthetical (an allowed exception of the parity check, listed in <code>i18n.yml</code>: <code>bilingual_terms: drop | keep-source-term</code>). The <code>def-&lt;id&gt;</code> anchor attaches, in the English render, to the first occurrence of the approved English term in the segment <strong>aligned with</strong> the French definition (alignment is known, section 4). This needs a small renderer change (section 11.5) and is the one place where the reader must learn about alignment.</p>
+<h3 id="39-other-conventions-that-need-rules-not-luck">3.9 Other conventions that need rules, not luck</h3>
+<p>Decimal comma to decimal point in prose and tables (<code>2,8</code> to <code>2.8</code>) but not in code output, which already uses points; thousands separators; <code>« »</code> to quotation marks; non-breaking spaces before <code>:</code>, <code>;</code>, <code>?</code>, <code>!</code> removed; sentence-case French headings to <strong>title case</strong> for levels A and B as the O&#39;Reilly guide requires (<code>STYLE.md</code> says the French books deliberately use sentence case; the English edition follows the guide — <strong>decision</strong>). <code>vous</code> and <code>on</code> become <code>you</code>. These go to the per-book translation style guide <code>&lt;book&gt;/i18n/en/STYLE.md</code>, and the mechanical ones become checks (section 8).</p>
+<h2 id="4-segment-identity-reusing-content-based-anchoring">4. Segment identity: reusing content-based anchoring</h2>
+<p>A translation must stay attached to its source block the way an annotation stays attached to its passage (annotation SPEC §5.1, §9): by content, not position.</p>
+<h3 id="41-block-fingerprint">4.1 Block fingerprint</h3>
+<p>For each segment, the segmenter computes, on the normalised source (<code>normalizeSource</code>: NFC, <code>\n</code>):</p>
+<ul>
+<li><code>source_hash</code>: SHA-256 (first 16 bytes) of the block&#39;s raw Markdown;</li>
+<li><code>kind</code>, <code>ord</code> (index among blocks of the file), <code>heading_path</code>;</li>
+<li><code>prefix</code>, <code>suffix</code>: the neighbouring blocks&#39; hashes (two on each side) and, as in annotations, text context (3 lines, 32 to 200 characters) for the fuzzy step.</li>
+</ul>
+<p>A segment also has a <code>segment_id</code> (ULID) minted once when it first appears, and it never changes. Translations and annotations on the translation refer to it.</p>
+<h3 id="42-aligning-revisions-the-same-algorithm-as-annotation-re-anchoring">4.2 Aligning revisions (the same algorithm as annotation re-anchoring)</h3>
+<p>On every new default-branch commit that touches a source file, the worker diffs the <strong>sequence of block hashes</strong> of the old and new revision (patience or Myers diff, the way <code>git diff</code> aligns lines), then:</p>
+<ol>
+<li>Blocks equal in both: same <code>segment_id</code>, <code>source_unchanged</code>.</li>
+<li>Inside a replaced hunk, pair old and new blocks of the same <code>kind</code> in order when text similarity is at least the re-anchoring threshold of annotation SPEC §9.2 (token trigram Jaccard); a pair is <code>source_changed</code> and keeps the <code>segment_id</code>.</li>
+<li>An old block with an identical hash elsewhere in the chapter or book (a moved paragraph, a split or merged chapter, annotation SPEC §9.6) is <code>source_moved</code>: translation follows, no stale.</li>
+<li>Unpaired old blocks are <code>source_removed</code>; unpaired new blocks get a new <code>segment_id</code> (<code>segment_registered</code>).</li>
+<li>Renames use <code>git diff -M50%</code> and the <code>aliases</code> of <code>book.yml</code>, exactly as for annotations.</li>
+</ol>
+<p>This is the same library as the annotation re-anchoring; only the unit differs (a whole block, rather than an arbitrary quote). A score never decides anything for the human (rule 9.7), it only proposes the pairing.</p>
+<h3 id="43-classifying-a-change">4.3 Classifying a change</h3>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Test</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>none</code></td>
+<td>Equal after normalisation (whitespace, NFC, Markdown re-wrapping)</td>
+<td>No event.</td>
+</tr>
+<tr>
+<td><code>cosmetic</code></td>
+<td>Differs only in punctuation, spacing or a typo, edit distance small relative to length</td>
+<td>Stale, <strong>bulk-confirmable</strong>: the queue shows all cosmetic changes of a chapter at once, with diffs, for one explicit confirmation.</td>
+</tr>
+<tr>
+<td><code>substantive</code></td>
+<td>Anything else</td>
+<td>Stale, individual triage.</td>
+</tr>
+</tbody></table>
+<p>Classification only orders the queue and enables bulk confirmation; <strong>it never confirms by itself</strong>.</p>
+<h2 id="5-where-translations-live">5. Where translations live</h2>
+<h3 id="51-the-question">5.1 The question</h3>
+<p>The annotation SPEC chose Postgres as the source of truth, and the service never writes to the repository (D3, D7). Translations differ from annotations in kind: an annotation is workflow metadata, short-lived, about the book; a translation is <strong>a published edition of the book</strong>, long-lived, to be diffed, reviewed in a pull request, licensed and published by the static site.</p>
+<h3 id="52-options">5.2 Options</h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>For</th>
+<th>Against</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>A. Postgres only</strong>, site built from the API</td>
+<td>One store, like annotations.</td>
+<td>GitHub Pages must build from a private service behind Cloudflare Access, so CI needs a service token, the published edition is not reproducible from a git SHA, and the only copy of an entire edition sits in a single-node database that the annotation SPEC accepts losing a few minutes of (§13.5, §15). Rejected.</td>
+</tr>
+<tr>
+<td><strong>B. Files only</strong>, edited in Codespaces</td>
+<td>Git-native, no service, trivial publishing.</td>
+<td>Stale detection is file-level (git diff of the source versus the translation commit): one typo in the French stales a chapter; no memory, no review queue, no MCP, no per-segment progress. Fine as phase 1, not as the end state.</td>
+</tr>
+<tr>
+<td><strong>C. Both: DB is the workspace, Markdown generated and committed through a PR</strong></td>
+<td>Git is the edition; the DB provides workflow, memory, review, history, MCP and a good UI.</td>
+<td>Two representations of a segment, so a sync rule is needed (5.4); the service needs a way to write (5.5), which breaks D7.</td>
+</tr>
+<tr>
+<td><strong>D. Third repository for translations</strong></td>
+<td>Blast radius of a write key limited to translations.</td>
+<td>Pins and cross-repository builds for the site; annotations on target text would have to anchor in another repository. Rejected for now, kept as the fallback if a write credential on the books repository is refused.</td>
+</tr>
+</tbody></table>
+<h3 id="53-recommendation-c-with-git-as-the-source-of-truth-for-text">5.3 Recommendation: C, with git as the source of truth for text</h3>
+<p><strong>Files are the product; the database is the cockpit.</strong></p>
+<pre class="source"><code class="language-text">&lt;book&gt;/
+  book.yml  glossary.yml  annotation-categories.yml  reader.yml          (existing)
+  NN-chapter.md ...                                                      (French source, unchanged)
+  i18n/
+    i18n.yml                        per-book rules: code/strings, bilingual terms, copy rules
+    en/
+      STYLE.md                      translation style guide
+      book.yml                      titles, slug, status per piece (overlay on ../book.yml)
+      NN-chapter.md                 translated text: same block skeleton as the source
+      NN-chapter.lock.json          source hashes the translation was made against
+      glossary.md                   generated from glossary.yml (i18n.en)</code></pre>
+<p><strong>The block-skeleton invariant.</strong> <code>i18n/en/NN-chapter.md</code> is generated by substituting each translated segment into the structure of the French source: same block kinds in the same order, same code blocks, same tables. A translator may leave a segment <code>skipped</code> (kind <code>merged-into-previous</code>, <code>not-applicable</code>, with a reason) but cannot add or reorder blocks. This invariant makes alignment <strong>deterministic</strong>, so a file edited by hand can be <strong>imported back reliably</strong>. The invariant also lets the target be validated in CI with no database.</p>
+<p><strong>The lock file</strong> is the git-visible stale signal and the contract between the service and the CLI. Per chapter:</p>
+<pre class="source"><code class="language-json">{
+  &quot;lock_version&quot;: 1,
+  &quot;lang&quot;: &quot;en&quot;,
+  &quot;source&quot;: &quot;03-ch02.md&quot;,
+  &quot;source_sha&quot;: &quot;c4f0…&quot;,
+  &quot;segments&quot;: [
+    { &quot;id&quot;: &quot;01J…&quot;, &quot;kind&quot;: &quot;paragraph&quot;, &quot;source_hash&quot;: &quot;9a3f…&quot;, &quot;state&quot;: &quot;reviewed&quot;, &quot;origin&quot;: &quot;human&quot; },
+    { &quot;id&quot;: &quot;01J…&quot;, &quot;kind&quot;: &quot;caption&quot;,   &quot;source_hash&quot;: &quot;41bd…&quot;, &quot;state&quot;: &quot;translated&quot;, &quot;origin&quot;: &quot;rule&quot; }
+  ]
+}</code></pre>
+<p><code>state</code> in the lock is <code>translated</code> or <code>reviewed</code> only (drafts are not in git). The id, state and origin are repeated here so that the file tree alone reconstructs the segment registry (the DB is rebuildable from git plus the event export, never the reverse alone).</p>
+<p><strong>No markers inside the Markdown.</strong> There are no <code>&lt;!-- seg:… --&gt;</code> comments: they would pollute the text, the source map, and every annotation anchor. Alignment is the skeleton plus the lock.</p>
+<h3 id="54-synchronisation-rules">5.4 Synchronisation rules</h3>
+<ol>
+<li><strong>In flight = database.</strong> Drafts and unpublished <code>translated</code> versions live in Postgres.</li>
+<li><strong>Published = git.</strong> When the service sees, by polling, a default-branch commit that changes <code>i18n/&lt;lang&gt;/…</code>, it ingests the file as <code>translated</code> events with <code>origin: git_import</code> (through the skeleton alignment), for every segment whose text differs from the projection.</li>
+<li><strong>Conflicts are triaged, never merged silently.</strong> If a segment has an unpublished newer version in the database <em>and</em> git changed it, the segment gets a <code>conflict</code> flag and the human chooses (keep mine, keep git, edit). Same shape as annotation triage.</li>
+<li>The real <code>published_in_sha</code> is recorded when the default branch contains the file (the same rule as <code>resolved_in_sha</code>, annotation SPEC §8.2: always a real default-branch commit, never <code>pending</code>).</li>
+</ol>
+<h3 id="55-how-the-service-publishes-and-what-it-changes-in-d7">5.5 How the service publishes (and what it changes in D7)</h3>
+<p>D7 says the service only reads the repository, with a read-only deploy key. Publishing needs a write. Three ways, in order of increasing change:</p>
+<ol>
+<li><strong>Patch bundle (phase 2, no new credential).</strong> The app builds a <code>git</code>-applicable patch of <code>i18n/&lt;lang&gt;/…</code> for the chapters ready to publish and offers it as a download or a button that opens it in Codespaces; the human commits it. Zero change to D7.</li>
+<li><strong>Pull request by a dedicated GitHub identity (phase T3, decided).</strong> A bot account or a fine-grained token that can only open pull requests on branches touching <code>i18n/**</code> (<code>contents: write</code> and <code>pull_requests: write</code> limited to that path prefix). <code>main</code> is protected by a required review so the credential can <strong>never</strong> change published content directly. The AI batch-runner identity of the annotation module (annotation SPEC §14) is separate and keeps its distinct label. This <strong>amends D7 for the translation module only</strong>: the annotation module stays read-only on the books repository; the translation module, from T3, may open those <code>i18n/**</code> pull requests. Phase T2 still uses the patch bundle and does not receive this credential.</li>
+<li><strong>Not chosen:</strong> a GitHub Action in the books repository that pulls the export from the service through Cloudflare Access and opens the PR with <code>GITHUB_TOKEN</code>.</li>
+</ol>
+<p>The published edition is the <strong>merged file in git</strong>, so the site build stays reproducible from one SHA.</p>
+<h3 id="56-ci-checks-in-the-books-repository-non-blocking-for-the-source">5.6 CI checks in the books repository (non-blocking for the source)</h3>
+<p><code>reader check --i18n</code> (a new subcommand) validates, for each <code>i18n/&lt;lang&gt;/*.md</code>, the skeleton parity with the French file at the same commit, the lock file, the hard checks of section 8, and the code syntax and runnable-listing checks of section 3.3. Skeleton, code-structure or code-output errors <strong>fail</strong> the pull request that introduces them (they break the site or ship a listing that does not run). Staleness only <strong>reports</strong> (a job summary: &quot;37 stale segments in 4 chapters&quot;); it never blocks a French merge, in line with D10.</p>
+<h2 id="6-source-changes-and-the-stale-queue">6. Source changes and the stale queue</h2>
+<h3 id="61-three-state-dimensions">6.1 Three state dimensions</h3>
+<p>The annotation SPEC separates <code>status</code>, <code>anchor_state</code> and <code>triage</code> (§7.1). The translation of one segment into one language gets the same treatment, which also answers the requested list (untranslated, draft, translated, reviewed, stale):</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Values</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>workflow</code></td>
+<td><code>untranslated</code>, <code>draft</code>, <code>translated</code>, <code>reviewed</code>, <code>skipped</code></td>
+<td>Where the human work is. <code>draft</code> is an unsaved-as-version buffer. <code>translated</code> means the translator declared it done (hard checks pass). <code>reviewed</code> means the owner has approved it (self-review is allowed; there is no second reviewer).</td>
+</tr>
+<tr>
+<td><code>freshness</code></td>
+<td><code>current</code>, <code>stale</code>, <code>orphaned</code></td>
+<td>Against the current source block. <code>stale</code>: the source block changed since this translation (or since it was last confirmed). <code>orphaned</code>: the source block no longer exists.</td>
+</tr>
+<tr>
+<td><code>publication</code></td>
+<td><code>unpublished</code>, <code>published</code> (with <code>published_in_sha</code>)</td>
+<td>Whether the text is on the default branch.</td>
+</tr>
+</tbody></table>
+<p><strong>Stale is a flag, not a workflow state</strong>, deliberately: a typographic confirmation can return a <code>reviewed</code> segment to <code>reviewed</code> and <code>current</code> in one click. The user-facing label is derived: <code>stale</code> wins over <code>translated</code> and <code>reviewed</code> until triage. Self-review does not change this: <code>reviewed</code> is still a distinct, explicit step. A <em>substantive</em> confirmation does not keep the reviewed stamp (section 6.2).</p>
+<p>Two further, derived flags: <code>term_stale</code> (the glossary entry for a term in this segment changed after the translation, section 9) and <code>conflict</code> (section 5.4).</p>
+<h3 id="62-the-triage-decisions">6.2 The triage decisions</h3>
+<p>When a segment goes stale a human chooses (the annotation triage, adapted; there is no &quot;resolve&quot;):</p>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Still valid</strong></td>
+<td>The translation stays, and records the new <code>source_hash</code> it is valid for. If the source change was <strong>substantive</strong>, <code>workflow</code> drops back to <code>translated</code> and the segment needs a fresh self-review. If the change was typographic or otherwise non-substantive, <code>workflow</code> is unchanged (<code>reviewed</code> stays <code>reviewed</code>).</td>
+</tr>
+<tr>
+<td><strong>Update</strong></td>
+<td>The human edits the translation; a new version is created; <code>workflow</code> goes back to <code>translated</code> and needs a fresh self-review.</td>
+</tr>
+<tr>
+<td><strong>Retranslate</strong></td>
+<td>The old text is discarded as a starting point; the editor opens empty (with the old version available in history).</td>
+</tr>
+</tbody></table>
+<p>For an <code>orphaned</code> segment: <strong>Archive</strong> (keeps the text in history for memory) or <strong>Re-attach</strong> to another source segment (the app proposes candidates by similarity, the same way annotation SPEC §9.6 re-creates annotations with <code>supersedes</code>).</p>
+<p>The <strong>triage queue</strong> is a view of the translation UI: per chapter, ordered by <code>cosmetic</code> first (bulk-confirmable) then <code>substantive</code>; each item shows a word diff of the source (old versus new), the current translation, the glossary hits, and the open annotations on the block. An AI may <em>propose</em> a decision through MCP (<code>propose_stale_verdict</code>), a <code>commented</code> event with a <code>verdict</code>, as annotation SPEC §11.6 does; only a human triages (D9).</p>
+<h3 id="63-how-it-plugs-into-the-service">6.3 How it plugs into the service</h3>
+<p>The translation work is a job type of the <strong>translation</strong> worker, in schema <code>translation</code>, not a job of the annotation module. After a new default-branch commit is visible (the platform git-mirror poll, the same five-minute interval as annotation SPEC §10.4), that worker runs <code>segment_reconcile</code> for the changed source files (section 4.2) and the <code>ingest_translation_files</code> step (section 5.4) for changed <code>i18n/</code> files. Both are idempotent and keyed by <code>(repo, sha, path)</code>. The annotation worker may re-anchor annotations on the same commit independently. Neither worker calls the other. No webhook, no new inbound path.</p>
+<h2 id="7-roles-and-permissions">7. Roles and permissions</h2>
+<p>Principals map to actors through the existing allowlist (annotation SPEC §14.3). Jean-Rémy is the only human translator and reviewer, so there is no assignment, no separate reviewer role, and no <code>require_distinct_reviewer</code> flag. Additional roles, in the authorization matrix (§14.5):</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>May</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>translator</code></td>
+<td>The owner&#39;s role: edit drafts, mark <code>translated</code> and <code>reviewed</code>, self-review (including &quot;request changes&quot; on an earlier version), triage stale, create annotations.</td>
+</tr>
+<tr>
+<td><code>ai-reader</code></td>
+<td>Read segments, context, glossary, memory (MCP).</td>
+</tr>
+<tr>
+<td><code>ai-judge</code></td>
+<td>Add comments and verdicts (MCP). Findings only; never a translation text.</td>
+</tr>
+</tbody></table>
+<p>The AI never writes <code>translated</code>, <code>reviewed</code>, a triage decision, or anything that publishes (D9).</p>
+<h2 id="8-checks">8. Checks</h2>
+<p>Deterministic checks run on a draft as the human types and again when a version is saved. Each has an id, a severity and a message.</p>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Severity</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>kind-parity</code></td>
+<td>error</td>
+<td>The target block has the same Markdown kind as the source (heading level, list marker kind, table cell).</td>
+</tr>
+<tr>
+<td><code>code-spans</code></td>
+<td>error</td>
+<td>Inline code spans are in the same order; each is identical to the source, or is the approved English form of a key in the code-term map (section 3.3).</td>
+</tr>
+<tr>
+<td><code>links</code></td>
+<td>error</td>
+<td>Same number of links; each destination equal to the source&#39;s, after cross-reference mapping.</td>
+</tr>
+<tr>
+<td><code>emphasis</code></td>
+<td>error</td>
+<td>Balanced <code>*</code>, <code>**</code>, <code>_</code>; same footnote labels; no raw HTML introduced.</td>
+</tr>
+<tr>
+<td><code>numbers</code></td>
+<td>error</td>
+<td>Digit sequences preserved, modulo the decimal comma to point rule; equations (Unicode math) unchanged.</td>
+</tr>
+<tr>
+<td><code>crossrefs</code></td>
+<td>error</td>
+<td>The same set of cross-references (<code>Chapitre 4</code> and <code>Chapter 4</code> refer to the same chapter), and the caption label and number unchanged.</td>
+</tr>
+<tr>
+<td><code>code-structure</code></td>
+<td>error</td>
+<td>A fenced <code>code</code> segment keeps the source fence language, keywords and operators; library names are unchanged; French identifiers match the code-term map; the block parses (section 3.3). Replaces the former <code>code-unchanged</code> byte-for-byte rule.</td>
+</tr>
+<tr>
+<td><code>code-output</code></td>
+<td>error</td>
+<td>A <code>code-output</code> fence equals the normalised stdout of the preceding runnable listing, when a run is required (section 3.3).</td>
+</tr>
+<tr>
+<td><code>french-left</code></td>
+<td>warning</td>
+<td>The target still looks French (stop-word detection) or equals the source although the source has letters (<code>strict-same</code>).</td>
+</tr>
+<tr>
+<td><code>typography</code></td>
+<td>warning</td>
+<td><code>« »</code>, non-breaking spaces before <code>:;?!</code>, straight versus curly quotes, ellipsis, title-case rule for levels A and B.</td>
+</tr>
+<tr>
+<td><code>terminology</code></td>
+<td>warning, error for <code>avoid</code></td>
+<td>See section 9.</td>
+</tr>
+<tr>
+<td><code>length</code></td>
+<td>info</td>
+<td>The target is an outlier of the length ratio (a skipped sentence is often a short target).</td>
+</tr>
+<tr>
+<td><code>spelling</code></td>
+<td>info</td>
+<td>Optional Hunspell <code>en-US</code>; no grammar server (a LanguageTool instance costs memory the VPS does not have).</td>
+</tr>
+</tbody></table>
+<p><strong>Errors block <code>translated</code>, not saving a draft.</strong> Warnings never block but are visible in the review and in a per-chapter report. The CI check of section 5.6 requires the errors in this table, including <code>code-structure</code> and <code>code-output</code> on chapters that have fences.</p>
+<h2 id="9-terminology-and-memory">9. Terminology and memory</h2>
+<h3 id="91-glossary-extend-glossaryyml">9.1 Glossary: extend `glossary.yml`</h3>
+<p>The existing entries already carry an <code>en</code> field for the French-English glossary table (<code>en: &quot;*machine learning*&quot;</code>), 253 entries across the three books. <strong>Recommendation:</strong> one glossary per book, with a per-language block, so that the French and English forms of a term sit in the same entry and the same reviewed commit. Schema version 2:</p>
+<pre class="source"><code class="language-yaml">schema: 2
+entries:
+  - id: apprentissage-automatique
+    term: apprentissage automatique
+    definition: Ajustement des paramètres d&#39;un modèle à partir d&#39;exemples
+    introduced: &quot;1&quot;
+    forms: [apprentissages automatiques]
+    i18n:
+      en:
+        term: machine learning              # the approved translation
+        forms: [machine-learning]           # accepted variants (matched in the target)
+        avoid: [automatic learning]         # forbidden renderings
+        definition: Fitting a model&#39;s parameters from examples
+        status: approved                    # proposed | approved | deprecated
+        note: Never &quot;automatic learning&quot;; &quot;ML&quot; only after first use.</code></pre>
+<ul>
+<li><code>en</code> (the legacy field, a Markdown string used as the table column) becomes <strong>derived</strong>: <code>i18n.en.term</code> when present. The migration is mechanical and the loader keeps reading <code>en</code> for schema 1.</li>
+<li><code>i18n.&lt;lang&gt;.definition</code> supplies the English tooltip text; <strong>its translation is part of the work</strong>: 253 short definitions, a good first task for the pilot.</li>
+<li>The English glossary page (<code>i18n/en/glossary.md</code>) is generated from the same file by <code>gen-glossary --lang en</code>: its columns become <em>English term, French term, Definition, Chapter</em>.</li>
+<li><strong>Alternative: a separate <code>glossary.en.yml</code>.</strong> Simpler diffs, but the two files drift and a term can be added in one language only. Rejected.</li>
+</ul>
+<h3 id="92-terminology-checks">9.2 Terminology checks</h3>
+<p>Deterministic, no model:</p>
+<ol>
+<li>For each source segment, the reader&#39;s own glossary matcher (reader SPEC §6.2, including <code>forms</code>, <code>aliases</code>, longest match, accent rules) finds the French terms present.</li>
+<li>The target must contain the approved English term or one of its <code>forms</code> (case-insensitive, with simple plural handling). If not: <code>terminology</code> warning &quot;<em>machine learning</em> expected for <em>apprentissage automatique</em>&quot;.</li>
+<li>An English <code>avoid</code> form in the target is an error.</li>
+<li>Drift report (per book, on demand): the same French term rendered several ways across the translated text, computed from alignment; the human decides which becomes the approved term.</li>
+<li>When an entry&#39;s <code>i18n.en</code> changes after a segment was translated, the segment gets <code>term_stale</code> and a one-click review (&quot;apply the new term&quot; or &quot;still fine&quot;).</li>
+</ol>
+<p><strong>Limitations:</strong> no morphological analysis of English beyond plurals and <code>forms</code>; a term inside a code span is ignored; a term the glossary lacks cannot be checked. Cross-book consistency (<code>construire-agent-conversationnel</code> and <code>construire-coding-agent</code> share vocabulary) is by shared terms across glossaries: the checker also looks up <em>other books&#39;</em> entries when a term is absent from the current book&#39;s glossary, and suggests importing.</p>
+<h3 id="93-translation-memory-kept-deliberately-small">9.3 Translation memory: kept deliberately small</h3>
+<p><strong>Recommendation:</strong> no TM subsystem. The memory is a query over reviewed (and, on request, translated) segments in Postgres: an exact-hash lookup, then <code>pg_trgm</code> similarity on the normalised French text, reranked by token Levenshtein, across all three books, with the matches shown in the editor with a diff against the current source. Reviewed-only by default, so a bad draft does not propagate.</p>
+<p><strong>Challenge:</strong> a TM pays off when text repeats. These books are literary prose and rarely repeat at the paragraph level. The real value is <strong>re-translation after a source edit</strong>, which is the stale queue (the previous translation is the best &quot;fuzzy match&quot; there is), plus the boilerplate: callout labels, captions, headings such as <em>Objectifs</em> and <em>Points clés</em>, short table cells. Expect low hit rates on prose and do not build a sentence-level TM or an alignment tool.</p>
+<h2 id="10-alternatives-considered-and-rejected">10. Alternatives considered and rejected</h2>
+<p><strong>Decision:</strong> the translation workflow is built entirely in book-studio. No external CAT or localization platform is integrated. There is no requirement to export or import PO, XLIFF or TMX; a later export of those formats remains a possible idea if an external translator ever appears, and is not designed here. The published edition is the Markdown tree in git (<code>i18n/en/*.md</code>); <code>reader check --i18n</code> validates it and the service ingests it (section 5.4). Machine-translation services (DeepL, Google Translate, and similar) are excluded; the only AI is the review-only checker of section 1.4, through MCP.</p>
+<p>The tools below were considered and rejected. Jean-Rémy translates alone, so the collaboration features that make Weblate or Crowdin attractive do not apply. A one-day Weblate spike is not recommended: even a comfortable solo editor would be a second system next to the reader, the stale triage and the annotation anchors, and the owner has ruled out external tools.</p>
+<ul>
+<li><strong>Weblate.</strong> Mature Markdown support and a web editor, but it is the source of truth for translations (edited Markdown is not imported back), its unit identity is its own, and it wants about 3 GB of RAM on a VPS already budgeted for the annotation stack. Collaboration is its main strength, unused here.</li>
+<li><strong>po4a.</strong> A files-only PO workflow that marks changed paragraphs fuzzy; no editor (so no iPad story) and weak on GFM tables (915 table rows in the corpus, <em>measured</em>).</li>
+<li><strong>Crowdin.</strong> A polished SaaS Markdown editor; not self-hostable, and memory and history would live outside the project.</li>
+<li><strong>Tolgee, Pontoon.</strong> Aimed at application strings, not long Markdown documents.</li>
+<li><strong>OmegaT.</strong> A capable desktop CAT tool, unusable from an iPad.</li>
+<li><strong>Machine-translation APIs</strong> (DeepL, Google Translate, and similar). Excluded: they would be a drafter by another name.</li>
+</ul>
+<h2 id="11-the-reader-and-the-site">11. The reader and the site</h2>
+<h3 id="111-routing-and-urls">11.1 Routing and URLs</h3>
+<p><strong>Decision:</strong> book slugs are translated in English URLs. Piece ids stay identical.</p>
+<ul>
+<li>French URLs are unchanged: <code>/&lt;base&gt;/&lt;book-id&gt;/&lt;piece&gt;/</code>, where <code>&lt;book-id&gt;</code> is the stable <code>id</code> of <code>books.yml</code> (today <code>construire-agent-conversationnel</code>, <code>construire-coding-agent</code>, <code>fondamentaux-machine-learning</code>).</li>
+<li>English URLs are <code>/&lt;base&gt;/en/&lt;english-slug&gt;/&lt;piece&gt;/</code>. Under the default base that is <code>/ai-generated-books/en/from-assistant-to-agent/chapter-3/</code>. Astro&#39;s built-in i18n routing supports this: <code>locales</code>, <code>defaultLocale: &quot;fr&quot;</code>, <code>prefixDefaultLocale: false</code>, per-language <code>fallback</code> and <code>fallbackType: &quot;rewrite&quot;</code> (Astro documentation).</li>
+<li><strong>Piece ids are language-neutral</strong> (<code>chapter-2</code>, <code>part-1</code>, <code>preface</code>, <code>glossary</code>, <code>conclusion</code>, <code>appendix-a</code>), the URL segment already specified in reader SPEC §3. Renaming a chapter file does not change the URL; renaming a piece id does, in both languages at once.</li>
+</ul>
+<p>The English slug and title live on the book catalog, so the site can build the map without walking chapter files. In <code>books.yml</code>:</p>
+<pre class="source"><code class="language-yaml">books:
+  - id: construire-agent-conversationnel   # stable key; French URL segment; data-model `book`
+    title: &quot;De l&#39;assistant à l&#39;agent : anatomie d&#39;un agent conversationnel&quot;
+    lang: fr
+    dir: construire-agent-conversationnel
+    i18n:
+      en:
+        slug: from-assistant-to-agent
+        title: &quot;From assistant to agent: anatomy of a conversational agent&quot;
+  - id: construire-coding-agent
+    title: Construire un coding agent
+    lang: fr
+    dir: construire-coding-agent
+    i18n:
+      en:
+        slug: building-a-coding-agent
+        title: Building a coding agent
+  - id: fondamentaux-machine-learning
+    title: Fondamentaux du Machine Learning
+    lang: fr
+    dir: fondamentaux-machine-learning
+    i18n:
+      en:
+        slug: fundamentals-of-machine-learning
+        title: Fundamentals of machine learning</code></pre>
+<p><code>&lt;book&gt;/i18n/en/book.yml</code> may repeat or override the English title of a piece; it does not change the book slug (one slug per book, in <code>books.yml</code> only). The <code>id</code> is never used as the English slug.</p>
+<p>Those three slugs are the ones I would ship. They follow the English title (or, for <em>Construire un coding agent</em>, the same &quot;building a …&quot; shape as the French directory). They can be changed later by adding the old slug to <code>i18n.en.aliases</code> and keeping a redirect.</p>
+<p><strong>Redirects and mapping.</strong> The language switcher, <code>hreflang</code>, the sitemap and fallback pages use a single map <code>book-id ↔ english-slug</code>, plus the shared piece id:</p>
+<table>
+<thead>
+<tr>
+<th>French</th>
+<th>English</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/construire-agent-conversationnel/chapter-3/</code></td>
+<td><code>/en/from-assistant-to-agent/chapter-3/</code></td>
+</tr>
+<tr>
+<td><code>/construire-coding-agent/chapter-2/</code></td>
+<td><code>/en/building-a-coding-agent/chapter-2/</code></td>
+</tr>
+<tr>
+<td><code>/fondamentaux-machine-learning/glossary/</code></td>
+<td><code>/en/fundamentals-of-machine-learning/glossary/</code></td>
+</tr>
+</tbody></table>
+<p>GitHub Pages has no server-side redirect. The build also emits a static redirect page (meta refresh and a canonical link, excluded from the sitemap and from <code>hreflang</code>) at <code>/en/&lt;book-id&gt;/&lt;piece&gt;/</code>, so a guessed English URL that still uses the French id lands on the translated slug. Aliases of a retired English slug get the same treatment. The French URL never changes.</p>
+<ul>
+<li>Titles in the navigation, breadcrumb, pager, search results and tooltips use the language&#39;s titles and carry <code>lang=&quot;en&quot;</code> (they carry the book language today, reader SPEC §2.3).</li>
+</ul>
+<h3 id="112-partial-publication-of-a-chapter">11.2 Partial publication of a chapter</h3>
+<p><strong>Decision:</strong> a chapter may be published in English before every segment is <code>translated</code> or <code>reviewed</code>. There is no 100-percent gate and no automatic withdrawal of a chapter that has stale segments.</p>
+<p><strong>Default rendering (recommended; pending confirmation, section 17).</strong> The English URL <code>/en/&lt;english-slug&gt;/&lt;piece&gt;/</code> is published when the chapter is listed. Inside the article:</p>
+<ul>
+<li>segments that are <code>translated</code> or <code>reviewed</code> and <code>current</code> render in English, with <code>lang=&quot;en&quot;</code> on the block if it is useful to mark the mix;</li>
+<li><strong>untranslated or stale</strong> segments render in <strong>French</strong>, with a visible “not yet translated” marker and <code>lang=&quot;fr&quot;</code> on that block (stale English is not shown in place of the source);</li>
+<li>the chapter chrome shows <strong>translation progress</strong> (for example, “12 of 40 segments translated”);</li>
+<li><code>&lt;article&gt;</code> may stay <code>lang=&quot;en&quot;</code> as the page language, with the French blocks overriding via <code>lang=&quot;fr&quot;</code>.</li>
+</ul>
+<p>A chapter with no translated segment yet is still reachable at the English URL, as a page of French blocks with markers, plus a link to the French canonical URL. Planned pieces stay grey in the navigation, as they already do.</p>
+<p>This presentation is the default the rest of the design assumes. Confirming or replacing it is the remaining sub-question in section 17.</p>
+<h3 id="113-hreflang-canonical-switcher">11.3 `hreflang`, canonical, switcher</h3>
+<p>Emit <code>&lt;link rel=&quot;alternate&quot; hreflang=&quot;fr&quot;&gt;</code>, <code>hreflang=&quot;en&quot;</code> and <code>hreflang=&quot;x-default&quot;</code> (pointing at French) for a pair of chapter URLs once the English URL is published, including a partially translated chapter (section 11.2), using the slug map of section 11.1 (never the French id on the English side, never a redirect URL). Each page is canonical to itself; <code>&lt;html lang&gt;</code> is the chrome language and <code>&lt;article lang&gt;</code> is <code>en</code> on an English URL, with <code>lang=&quot;fr&quot;</code> on blocks that still show the French source. The header gets a language switcher that follows the same map: the same piece id in the other language when that piece has an English URL, otherwise the other language&#39;s book page. Sitemap entries per language, English entries under the translated slug.</p>
+<h3 id="114-search">11.4 Search</h3>
+<p>Pagefind currently runs with <code>--force-language fr</code> because the chrome is English and the content French (reader SPEC §7). With English articles, build one index per language subtree (each with its own <code>--force-language</code>) or rely on the <code>lang</code> of the article; the search dialog searches the current language.</p>
+<h3 id="115-renderer-changes">11.5 Renderer changes</h3>
+<p>All additive, none touching the French rendering:</p>
+<ol>
+<li>A <code>locale</code> option on <code>render()</code>: recognition tables for cross-references and callouts (3.7), per-locale glossary (the <code>i18n.&lt;lang&gt;</code> entries) for tooltips, caption and figure patterns.</li>
+<li>Heading ids from the <strong>source</strong> (the French slug) when rendering a target file (3.7).</li>
+<li>Definition anchors (<code>def-&lt;id&gt;</code>) attached through alignment (3.8): <code>render()</code> receives an optional map <code>segment → definition entry id</code> derived from the lock.</li>
+<li>The reader SPEC rule &quot;Book content … is never translated by the reader&quot; (language rule, top of the reader SPEC) changes to: <strong>the reader never translates; it renders translated Markdown the same way as the French</strong>. The rendering is still <code>render(md) → { html, sourceMap }</code>, so source maps, <code>data-sid</code> and annotation capture work unchanged on <code>i18n/en/*.md</code>.</li>
+<li>A new endpoint family for the editor: <code>page.json</code> gains <code>lang</code>, <code>aligned_source</code>, and per-block segment ids (<code>data-seg</code>).</li>
+</ol>
+<p>The chrome (<code>aria-label</code>s, buttons) is already English; with English as the only target language, there is no message catalog to design.</p>
+<h3 id="116-colophon">11.6 Colophon</h3>
+<p>Each English book carries a short colophon (on the book home, and optionally in the back matter): <strong>“Translated by Jean-Rémy Cligny. AI-assisted review.”</strong> Origin proportions (how many segments were human-written versus later checked) are <strong>not</strong> shown. The data may still be stored for the translator; it is not part of the public credit line.</p>
+<h2 id="12-the-editor">12. The editor</h2>
+<p>In the annotation app mode of the reader (reader SPEC §12), as a new <em>translate</em> view and a <em>review</em> view next to the existing reading and triage views.</p>
+<h3 id="121-translate-view">12.1 Translate view</h3>
+<ul>
+<li><strong>Layout.</strong> Landscape iPad: source column (rendered, with glossary highlighting) and target column (editor) <strong>side by side, scroll-locked block by block</strong>. Portrait: stacked, one block at a time (source above, editor below), with <em>next / previous / next untranslated</em> buttons within thumb reach. Desktop: the same two columns plus a right sidebar.</li>
+<li><strong>Editor widget.</strong> CodeMirror 6 in the target cell (a plain <code>textarea</code> fallback): reliable on mobile Safari, supports a Markdown mode, inline lint markers, and keyboard shortcuts for an attached keyboard. For a <code>code</code> or <code>code-output</code> segment the same widget uses the fence&#39;s language mode (Python, JSON, and so on) and a &quot;run&quot; action for Python listings (section 3.3). <strong>Alternative:</strong> Monaco; rejected, it does not support touch devices. A rich-text (WYSIWYG) editor is rejected because the target is Markdown and the parity checks need the raw text.</li>
+<li><strong>Live preview.</strong> The block is rendered with the same <code>render()</code> in the browser (it is pure and runs in Node and in the browser, reader SPEC §2) next to the source rendering.</li>
+<li><strong>Side panels</strong> (collapsible, one at a time on iPad): glossary hits of the block with the approved English and a tap to insert; memory matches with a diff; checks of section 8; open annotations on the French block; AI checker findings (section 1.4), shown after a segment is saved, never as a draft of the target text.</li>
+<li><strong>Autosave</strong> the draft after a short pause into the draft table. An offline IndexedDB buffer, flushed on reconnection, is useful later (the service is behind Cloudflare and a tablet loses connectivity) but is not in the current phases.</li>
+<li><strong>Actions</strong>: save draft, mark translated (blocked by errors), skip with a reason, translator&#39;s query (2.2), mark for term review.</li>
+<li><strong>Keyboard and touch</strong> parity is a requirement, not a polish item: every action has a visible button of at least 44 points and a shortcut.</li>
+</ul>
+<h3 id="122-progress">12.2 Progress</h3>
+<p>Per chapter and per book: counts and a bar for each <code>workflow</code> value, number of stale, open annotations, open conflicts, estimated remaining words, the checks with errors, the last publication SHA. A book dashboard lists chapters with their <em>ready for translation</em> flag (2.1). Progress is derived from the projection, never stored by hand.</p>
+<h3 id="123-review-view">12.3 Review view</h3>
+<ul>
+<li><strong>Segment review</strong> (self-review): source, translation, diff against the previous version, checks, history of <code>translated</code> versions, buttons approve or request changes (with a comment and an MQM-style category). The owner can walk a whole chapter in order and approve a range of segments with no findings. There is no assignment and no rule that the reviewer differ from the translator.</li>
+<li><strong>Reading review</strong> (proofreading) is the reader in app mode on <code>i18n/en/*.md</code> at a <code>ref</code>: the owner reads the English page as a reader will and annotates it as in the French. This only works on text that is <strong>in git</strong>, i.e. published or in an open PR branch; unpublished drafts are reviewed segment by segment.</li>
+</ul>
+<h3 id="124-annotating-translations-no-module-coupling">12.4 Annotating translations (no module coupling)</h3>
+<p>An annotation on translated text is an ordinary annotation (annotation SPEC §5 and §3.6). The annotation module <strong>does not import</strong> the translation module. It already anchors on a file in the git tree at a SHA; a translated chapter is just another file.</p>
+<ul>
+<li>The target <code>source</code> is the path of that file, for example <code>&lt;book&gt;/i18n/en/03-ch02.md</code>.</li>
+<li>An optional <code>lang</code> field (<code>fr</code> by default, <code>en</code> here) is a denormalised filter, derived from the path (<code>i18n/&lt;lang&gt;/</code>) when the path matches, otherwise <code>fr</code>. The annotation module does not read translation state, lock files or <code>tr_*</code> tables to set it.</li>
+<li>Re-anchoring and triage use <code>packages/anchoring</code> on that file&#39;s text, as for any other Markdown file. When the English file changes, those annotations go through the usual triage; the translation module&#39;s stale queue on the same commit is a separate event stream.</li>
+<li>Translation-oriented categories, if wanted, live as book configuration in the books repository (<code>&lt;book&gt;/i18n/en/annotation-categories.yml</code>), which the annotation loader already knows how to merge (annotation SPEC §6.1). A suggested set is MQM-inspired: <code>mistranslation</code>, <code>omission</code>, <code>addition</code>, <code>untranslated</code>, <code>terminology</code>, <code>register</code>, <code>typography</code>, <code>locale</code>, <code>fluency</code>, plus <code>translator_query</code> on the French side (2.2).</li>
+<li>Side-by-side display of the French source next to an English annotation belongs in the <strong>translation</strong> UI, which may read the annotation module&#39;s API (the annotation module is allowed to be called over HTTP, like any client). The annotation UI itself does not open translation tables. A convention — the French file is the same path with <code>i18n/en/</code> removed — is enough if a later annotation view wants a hint, and is still not an import.</li>
+</ul>
+<p>This only works because published translations are files in git (section 5). An edition that lived only in Postgres would have forced a second kind of anchor, and a coupling.</p>
+<h2 id="13-data-model">13. Data model</h2>
+<p>Same conventions as the annotation SPEC (§4): an append-only events table with a JSON Schema payload, projections updated in the same transaction by one write function, idempotency keys, optimistic <code>expected_seq</code>. The tables live in a Postgres schema named <strong><code>translation</code></strong>, not beside the annotation tables and not in the same schema. Shared helpers (ULID, envelope, write path) come from <code>packages/platform</code>. The annotation module&#39;s tables are not referenced.</p>
+<h3 id="131-tables">13.1 Tables</h3>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Content</th>
+<th>Mutability</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>tr_events</code></td>
+<td>Every translation-side and source-side event</td>
+<td><strong>Append-only</strong> (triggers and privileges as for <code>events</code>)</td>
+</tr>
+<tr>
+<td><code>tr_segments</code></td>
+<td>Projection: one row per <code>segment_id</code>: book, source path, kind, ord, heading path, current <code>source_hash</code>, normalised source text, prefix, suffix, <code>base_sha</code>, <code>removed_sha</code></td>
+<td>Write path only</td>
+</tr>
+<tr>
+<td><code>tr_state</code></td>
+<td>Projection: one row per <code>(segment_id, lang)</code>: <code>workflow</code>, <code>freshness</code>, <code>publication</code>, flags, current text, <code>translated_source_hash</code>, versions count, last actor</td>
+<td>Write path only</td>
+</tr>
+<tr>
+<td><code>tr_drafts</code></td>
+<td>Current unsaved draft per <code>(segment_id, lang, actor)</code></td>
+<td><strong>Mutable</strong>, the only one</td>
+</tr>
+<tr>
+<td><code>tr_checks</code></td>
+<td>Latest check results per <code>(segment_id, lang)</code></td>
+<td>Recomputed</td>
+</tr>
+<tr>
+<td><code>glossary_cache</code></td>
+<td>Glossary entries (with <code>i18n</code>) read from the repository at <code>processed_sha</code></td>
+<td>Rebuildable cache</td>
+</tr>
+</tbody></table>
+<p>Drafts are <strong>not</strong> events: an autosave every few seconds would flood an append-only table. A draft becomes an event when the human saves a version.</p>
+<h3 id="132-events">13.2 Events</h3>
+<pre class="source"><code class="language-sql">CREATE TABLE tr_events (
+  seq          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  event_id     text   NOT NULL UNIQUE CHECK (event_id ~ &#39;^[0-9A-HJKMNP-TV-Z]{26}$&#39;),
+  segment_id   text   NOT NULL CHECK (segment_id ~ &#39;^[0-9A-HJKMNP-TV-Z]{26}$&#39;),
+  repo_id      bigint NOT NULL REFERENCES repos(id),
+  book         text   NOT NULL,
+  lang         text,                                  -- NULL for source-side events
+  payload      jsonb  NOT NULL,                       -- validated against translation-event.schema.json
+  type         text GENERATED ALWAYS AS (payload-&gt;&gt;&#39;type&#39;) STORED,
+  actor_kind   text GENERATED ALWAYS AS (payload-&gt;&#39;actor&#39;-&gt;&gt;&#39;kind&#39;) STORED,
+  actor_id     text GENERATED ALWAYS AS (payload-&gt;&#39;actor&#39;-&gt;&gt;&#39;id&#39;) STORED,
+  on_behalf_of text GENERATED ALWAYS AS (payload-&gt;&#39;on_behalf_of&#39;-&gt;&gt;&#39;id&#39;) STORED,
+  principal    text,
+  dedupe_key   text UNIQUE,
+  recorded_at  timestamptz NOT NULL DEFAULT now(),
+  CHECK (type IN (&#39;segment_registered&#39;,&#39;source_changed&#39;,&#39;source_moved&#39;,&#39;source_removed&#39;,
+                  &#39;translated&#39;,&#39;reviewed&#39;,&#39;stale_triaged&#39;,&#39;skipped&#39;,&#39;reopened&#39;,
+                  &#39;commented&#39;,&#39;published&#39;,&#39;imported&#39;))
+);</code></pre>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Written by</th>
+<th>Notable fields</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>segment_registered</code></td>
+<td>Service</td>
+<td><code>source_path</code>, <code>kind</code>, <code>source_hash</code>, <code>base_sha</code>, <code>heading_path</code>, <code>ord</code></td>
+</tr>
+<tr>
+<td><code>source_changed</code></td>
+<td>Service</td>
+<td><code>old_hash</code>, <code>new_hash</code>, <code>change_class</code> (<code>cosmetic</code>, <code>substantive</code>), <code>score</code>, <code>base_sha</code></td>
+</tr>
+<tr>
+<td><code>source_moved</code></td>
+<td>Service</td>
+<td><code>source_path</code>, <code>ord</code>, <code>base_sha</code></td>
+</tr>
+<tr>
+<td><code>source_removed</code></td>
+<td>Service</td>
+<td><code>base_sha</code></td>
+</tr>
+<tr>
+<td><code>translated</code></td>
+<td><strong>Human</strong>, or Service for <code>rule</code>, <code>git_import</code></td>
+<td><code>text</code>, <code>source_hash</code> (what it was made against), <code>origin</code> (<code>human</code>, <code>tm</code>, <code>rule</code>, <code>git_import</code>), <code>checks</code> (a snapshot)</td>
+</tr>
+<tr>
+<td><code>reviewed</code></td>
+<td><strong>Human</strong></td>
+<td><code>decision</code> (<code>approve</code>, <code>request_changes</code>), <code>note</code>, <code>category</code></td>
+</tr>
+<tr>
+<td><code>stale_triaged</code></td>
+<td><strong>Human</strong></td>
+<td><code>decision</code> (<code>still_valid</code>, <code>update</code>, <code>retranslate</code>, <code>archive</code>, <code>reattach</code>), <code>source_hash</code>, <code>reattach_to</code></td>
+</tr>
+<tr>
+<td><code>skipped</code></td>
+<td>Human</td>
+<td><code>reason</code></td>
+</tr>
+<tr>
+<td><code>reopened</code></td>
+<td>Human</td>
+<td><code>reason</code></td>
+</tr>
+<tr>
+<td><code>commented</code></td>
+<td>Human or AI</td>
+<td><code>body</code>, <code>reply_to</code>, <code>verdict</code> (AI proposals, including <code>proposed_stale_decision</code>)</td>
+</tr>
+<tr>
+<td><code>published</code></td>
+<td>Service</td>
+<td><code>published_in_sha</code>, <code>path</code> (the default-branch commit that contains the text)</td>
+</tr>
+<tr>
+<td><code>imported</code></td>
+<td>Service</td>
+<td><code>source_sha</code>, <code>path</code>, <code>count</code> (a file ingestion batch, for audit)</td>
+</tr>
+</tbody></table>
+<p>The schema enforces who may write what, as the annotation schema does: <code>reviewed</code>, <code>stale_triaged</code>, <code>skipped</code>, <code>reopened</code> and human <code>translated</code> need <code>actor.kind = human</code>. AI actors write only <code>commented</code> (findings), with <code>model</code> and <code>on_behalf_of</code>.</p>
+<h3 id="133-projection-rules-outline">13.3 Projection rules (outline)</h3>
+<ul>
+<li><code>workflow</code>: <code>untranslated</code> until a <code>translated</code> event; <code>translated</code> after it; <code>reviewed</code> after an <code>approve</code> with the same <code>source_hash</code>; back to <code>translated</code> after a new <code>translated</code> or a <code>request_changes</code>; <code>skipped</code> after <code>skipped</code>, <code>reopened</code> clears it.</li>
+<li><code>freshness</code>: <code>stale</code> after <code>source_changed</code> (unless the translation&#39;s <code>source_hash</code> already equals the new one); back to <code>current</code> by <code>stale_triaged</code> with <code>still_valid</code> (and the new hash) or by a <code>translated</code> whose <code>source_hash</code> equals the current source hash; <code>orphaned</code> after <code>source_removed</code>.</li>
+<li><code>workflow</code> after <code>still_valid</code>: unchanged when the source change was not substantive; set back to <code>translated</code> (and therefore in need of a fresh self-review) when the change was substantive (section 6.2).</li>
+<li><code>publication</code>: <code>published</code> when a <code>published</code> event records a real default-branch SHA whose file text equals the current text; any new <code>translated</code> makes it <code>unpublished</code> again until the next publication.</li>
+<li>The projection is a cache: <code>tr rebuild-projection</code> replays the events into a scratch table and a test compares it with the live tables.</li>
+</ul>
+<h3 id="134-translation-memory-query-outline">13.4 Translation memory query (outline)</h3>
+<pre class="source"><code class="language-sql">-- fuzzy matches for one source segment, reviewed translations only
+SELECT s.segment_id, s.source_text, t.current_text, similarity(s.source_text, $1) AS score
+FROM tr_segments s JOIN tr_state t USING (segment_id)
+WHERE t.lang = $2 AND t.workflow = &#39;reviewed&#39; AND s.source_text % $1
+ORDER BY score DESC LIMIT 5;      -- pg_trgm GIN index on source_text; rerank in the app</code></pre>
+<h3 id="135-export">13.5 Export</h3>
+<p><code>annot export</code> gains <code>--kind translations</code>: one JSONL line per event of <code>tr_events</code>. The nightly CronJob snapshot (annotation SPEC §15) includes <code>tr_events</code>; with git as the source of truth for published text, the loss window on a crash affects <strong>drafts and unpublished versions only</strong>, and the editor shows &quot;unpublished work&quot; per chapter so the owner knows what is at risk.</p>
+<h2 id="14-ai-contract-and-mcp-tools">14. AI contract and MCP tools</h2>
+<p>Same rules as annotation SPEC §11: the AI proposes, a human decides; every AI event carries <code>model</code> and <code>on_behalf_of</code>; text fields are editorial content. The MCP server (annotation SPEC §11.8) gets a translation tool set for the <strong>checker only</strong>. Grok is the model: server-side tools <strong>provide context and record findings</strong>; they do not call a model themselves, and they never submit a translation.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>R/W</th>
+<th>Event</th>
+<th>Minimum role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>list_segments</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>get_segment</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>get_translation_context</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>lookup_term</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>check_terminology</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>list_stale</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>search_memory</code></td>
+<td>Reads</td>
+<td>none</td>
+<td><code>ai-reader</code></td>
+</tr>
+<tr>
+<td><code>add_translation_comment</code></td>
+<td>Writes</td>
+<td><code>commented</code> (with <code>verdict</code>)</td>
+<td><code>ai-judge</code></td>
+</tr>
+<tr>
+<td><code>propose_stale_verdict</code></td>
+<td>Writes</td>
+<td><code>commented</code> with <code>proposed_stale_decision</code></td>
+<td><code>ai-judge</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>list_segments</code> can filter for segments that are <code>translated</code> or <code>reviewed</code> and have no checker findings yet, so the default workflow is: save, then let Grok check what is waiting.</li>
+<li><code>get_translation_context(segment_id, lang)</code> returns what a checker needs in one call: the source block, the two neighbours on each side with their current translations, heading path, kind, glossary hits with approved terms, avoid-list, the book&#39;s <code>STYLE.md</code> rules for English, the best memory matches, the existing translation, and open annotations on the source. The prompt for a check is built from this and nothing else, so the result is reproducible (<code>prompt_hash</code>).</li>
+<li><code>check_terminology(segment_id, lang, text)</code> is deterministic server-side logic of section 9.2, usable on a text that is not saved yet, so Grok can ground a finding.</li>
+<li>Not exposed, deliberately: <code>translated</code>, <code>reviewed</code>, <code>stale_triaged</code>, <code>skipped</code>, <code>reopened</code>, publication, and any tool that would write a translation. Same rule as D9 and section 1.4.</li>
+<li>There is no server-side &quot;ask Grok&quot; button and no API key for a model or a machine-translation service. The owner starts Grok in chat; Grok reads and records findings through MCP.</li>
+<li><strong>Evaluation data.</strong> Accepted and dismissed <code>verdict</code> comments, plus which deterministic checks had already fired, form a small dataset of what the checker catches. Nothing is trained on it; it informs whether the default check is worth the interruption.</li>
+</ul>
+<h2 id="15-sources">15. Sources</h2>
+<p>Documentation consulted on 2026-12-06, mainly to ground the rejected alternatives of section 10, and the site routing of section 11:</p>
+<ul>
+<li>Weblate, <em>Markdown files</em>, <em>Localization file formats</em>, and <em>Installation, Hardware requirements</em>: <a href="https://docs.weblate.org/en/latest/formats/markdown.html" rel="noopener noreferrer">https://docs.weblate.org/en/latest/formats/markdown.html</a>, <a href="https://docs.weblate.org/en/latest/formats.html" rel="noopener noreferrer">https://docs.weblate.org/en/latest/formats.html</a>, <a href="https://docs.weblate.org/en/latest/admin/install.html" rel="noopener noreferrer">https://docs.weblate.org/en/latest/admin/install.html</a>.</li>
+<li>po4a, <code>po4a(1)</code> and the <code>Text</code> and <code>CommonMark</code> module pages: <a href="https://www.po4a.org/man/man1/po4a.1.php" rel="noopener noreferrer">https://www.po4a.org/man/man1/po4a.1.php</a>, <a href="https://www.po4a.org/man/man3/Locale::Po4a::CommonMark.3pm.php" rel="noopener noreferrer">https://www.po4a.org/man/man3/Locale::Po4a::CommonMark.3pm.php</a>.</li>
+<li>Crowdin, <em>Markdown file localization</em>: <a href="https://store.crowdin.com/md" rel="noopener noreferrer">https://store.crowdin.com/md</a>. Tolgee&#39;s 2026 comparison and a 2022 discussion on documentation: <a href="https://tolgee.io/tolgee-vs-crowdin" rel="noopener noreferrer">https://tolgee.io/tolgee-vs-crowdin</a>, <a href="https://github.com/tolgee/tolgee-platform/discussions/1051" rel="noopener noreferrer">https://github.com/tolgee/tolgee-platform/discussions/1051</a>.</li>
+<li>OmegaT and the Okapi Markdown filter: <a href="https://omegat.sourceforge.io/manual-standard/en/chapter.project.folder.html" rel="noopener noreferrer">https://omegat.sourceforge.io/manual-standard/en/chapter.project.folder.html</a>, <a href="https://okapiframework.org/wiki/index.php?title=Okapi_Filters_Plugin_for_OmegaT" rel="noopener noreferrer">https://okapiframework.org/wiki/index.php?title=Okapi_Filters_Plugin_for_OmegaT</a>.</li>
+<li>Astro, <em>Internationalization (i18n) routing</em>: <a href="https://docs.astro.build/en/guides/internationalization/" rel="noopener noreferrer">https://docs.astro.build/en/guides/internationalization/</a>.</li>
+</ul>
+<p>The 2,000 to 3,000 words per day figure is a commonly quoted rule of thumb for professional translators, not a measurement of this project. The pilot (section 16) replaces it.</p>
+<h2 id="16-phased-roadmap">16. Phased roadmap</h2>
+<p>This module is a <strong>later phase</strong> of <code>book-studio</code>. Repository-wide order, from the <a href="https://github.com/jrcligny/book-studio/blob/main/README.md" rel="noopener noreferrer">README</a>: (1) reader, (2) annotation MVP, (3) export add-ons, (4) then this translation work. The phases below are numbered inside that last item. They do not come before the annotation MVP. There is no phase for a second language, an external tool, or an AI drafter.</p>
+<p>Sizes are relative effort (S: days, M: one to two weeks, L: several weeks), for planning only.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Deliverable</th>
+<th>Needs the translation module?</th>
+<th>Size</th>
+<th>Exit criterion</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>T0. Pilot</strong></td>
+<td>Chapter 3 of <code>construire-agent-conversationnel</code> (<code>04-ch03.md</code>) translated by hand into <code>i18n/en/</code> (plain Markdown, no tool), including the system prompt and the Mermaid diagram; the style guide <code>i18n/en/STYLE.md</code>; the glossary <code>i18n.en</code> blocks for that book; measured throughput and pain list.</td>
+<td>No</td>
+<td>S</td>
+<td>A real throughput figure, and enough experience to answer the remaining questions in section 17 that are about effort.</td>
+</tr>
+<tr>
+<td><strong>T1. Files and the CLI</strong></td>
+<td>Segmenter and <code>assembleTarget</code> (a fence is one <code>code</code> / <code>code-output</code> segment); lock file; <code>reader check --i18n</code> (parity, hard checks, stale report, Python/JSON parse, runnable listings of section 3.3); <code>bs-i18n status</code>, <code>init</code>; English slugs and titles in <code>books.yml</code> (section 11.1), redirect pages from <code>/en/&lt;book-id&gt;/</code>, <code>hreflang</code> and the switcher map; English entries in <code>reader.yml</code>; glossary schema 2, the code-term map, and <code>gen-glossary --lang en</code>; the English site build.</td>
+<td><strong>No</strong></td>
+<td>M to L</td>
+<td>An English chapter translated in Codespaces with any editor is validated in CI and published at <code>/en/&lt;english-slug&gt;/…</code> on GitHub Pages.</td>
+</tr>
+<tr>
+<td><strong>T2. Translation workspace</strong></td>
+<td><code>modules/translation</code>: schema <code>translation</code>, segment registry and <code>segment_reconcile</code> job, file ingestion, drafts, the translate view (side by side, iPad), glossary and memory panels, progress dashboards, the stale queue with bulk confirmation, patch-bundle publishing.</td>
+<td>Yes</td>
+<td>L</td>
+<td>The owner translates a chapter entirely in the translation app; a French edit produces a correct stale queue; a published chapter round-trips through git.</td>
+</tr>
+<tr>
+<td><strong>T3. Review, AI, publishing</strong></td>
+<td>Self-review view; annotations on <code>i18n/en/*.md</code> created through the annotation API (section 12.4, no import of the annotation module&#39;s internals); MCP checker tool set (section 14); PR publishing with the dedicated <code>i18n/**</code> GitHub identity (section 5.5; D7 amended for this module).</td>
+<td>Yes</td>
+<td>M</td>
+<td>A translated chapter is self-reviewed, can be annotated as a file, the AI checker has proposed findings that the owner has triaged, and the chapter is published by PR.</td>
+</tr>
+</tbody></table>
+<p>A later, optional addition — not a phase of this plan — is an offline editing buffer for the iPad. A PO or XLIFF export, if it ever becomes useful, can wait for the same reason. An English book PDF is an <strong>export add-on</strong> pointed at <code>i18n/en/</code>, not work for this module (<a href="/book-studio/docs/exports/">exports DESIGN</a> §6).</p>
+<p>Dependencies: T1 uses <code>packages/reader</code>; T2 uses <code>packages/anchoring</code> and <code>packages/platform</code> (not the annotation module&#39;s queue); T3 talks to annotation, if at all, through its public API.</p>
+<h2 id="17-open-questions-for-the-owner">17. Open questions for the owner</h2>
+<p>Recorded in section 0.1 and removed from this list: English only, <code>en-US</code>; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, as a module distinct from annotation, with no external translation tool and no PO or XLIFF requirement; the pilot is Chapter 3 of <code>construire-agent-conversationnel</code> (section 2.3) and is a later step; English book slugs are translated (section 11.1); code examples and quoted prompts are translated (section 3.3); the implementation lives in <code>jrcligny/book-studio</code> (<code>modules/translation</code>); credit is a per-book colophon (“Translated by Jean-Rémy Cligny. AI-assisted review.”, no proportions); phase T3 uses a dedicated GitHub identity that only opens pull requests on branches touching <code>i18n/**</code> (D7 amended for this module; T2 keeps the patch bundle); a substantive change confirmed <code>still_valid</code> drops back to <code>translated</code> and needs a fresh self-review; partial publication of a chapter is allowed; the English edition follows the O&#39;Reilly guide, with title case for heading levels A and B.</p>
+<ol>
+<li><strong>Confirm the rendering of a partially translated chapter?</strong> The default, already written into section 11.2, is: untranslated or stale segments render in French, with a visible “not yet translated” marker and <code>lang=&quot;fr&quot;</code>, and the chapter shows translation progress. Is that the presentation you want, or should a partial chapter be shown some other way (for example, hiding untranslated blocks, or leaving stale English in place)?</li>
+</ol>
+<h2 id="appendix-a-worked-example-one-block-through-the-pipeline">Appendix A. Worked example: one block through the pipeline</h2>
+<p>Chapter 2 of <em>Fondamentaux du Machine Learning</em>, <code>fondamentaux-machine-learning/03-ch02.md</code>:</p>
+<ol>
+<li><strong>Segmenting.</strong> The paragraph <code>Une *régression linéaire* (*linear regression*) décide que la prédiction sera une droite. …</code> becomes segment <code>01J…A</code>, kind <code>paragraph</code>, <code>heading_path: [&quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;, &quot;Cinq points&quot;]</code>, <code>source_hash 9a3f…</code>.</li>
+<li><strong>Context.</strong> The editor shows the glossary hit <code>régression linéaire</code> (approved: <em>linear regression</em>), the neighbours, and the memory (no match above the threshold). The glossary entry <code>régression linéaire</code> is matched by the reader&#39;s own matcher.</li>
+<li><strong>Translating.</strong> The human writes <code>A *linear regression* decides that the prediction will be a straight line. …</code>. Checks: <code>code-spans</code> pass, <code>links</code> pass, <code>terminology</code> pass (<em>linear regression</em> present), the bilingual parenthetical is dropped under <code>bilingual_terms: drop</code>. The human marks it <code>translated</code> (event <code>translated</code>, <code>origin: human</code>, <code>source_hash 9a3f…</code>).</li>
+<li><strong>Publishing.</strong> The segment goes into <code>fondamentaux-machine-learning/i18n/en/03-ch02.md</code> at the same block position, the lock records <code>{id: 01J…A, source_hash: 9a3f…, state: translated}</code>; the chapter is withdrawn from publication until every segment is done.</li>
+<li><strong>Source change.</strong> Two weeks later an AI batch rewrites the French paragraph. The worker (polling) diffs the block hashes, pairs the old and new block by similarity, emits <code>source_changed</code> with <code>change_class: substantive</code>; <code>freshness = stale</code>; the queue shows the French diff, the English text, and an open annotation if one targeted it.</li>
+<li><strong>Triage.</strong> The owner chooses <em>Update</em>, edits the English, marks it <code>translated</code>, then self-reviews it. The next publication opens a pull request with the changed block in <code>03-ch02.md</code> and the new hash in the lock; after the merge the service records <code>published_in_sha</code>.</li>
+<li><strong>Annotation on the English.</strong> Later, <code>A straight line</code> is flagged as odd: an annotation is created on <code>i18n/en/03-ch02.md</code>, anchored by the exact text and its context at the merge SHA, category <code>fluency</code>, <code>lang: en</code>. If the text changes again, the usual triage applies.</li>
+</ol>
+</article></div></main></div><script>
+      (function () {
+        var key = 'book-studio-theme';
+        var button = document.getElementById('theme-toggle');
+        var toggle = document.querySelector('.nav-toggle');
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function stored() { return localStorage.getItem(key); }
+        function apply(mode) {
+          var dark = mode === 'dark' || (mode !== 'light' && media.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (button) button.textContent = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+        }
+        apply(stored() || 'system');
+        if (button) {
+          button.addEventListener('click', function () {
+            var order = ['system', 'light', 'dark'];
+            var current = stored() || 'system';
+            var next = order[(order.indexOf(current) + 1) % order.length];
+            if (next === 'system') localStorage.removeItem(key);
+            else localStorage.setItem(key, next);
+            apply(next);
+          });
+        }
+        media.addEventListener('change', function () {
+          if (!stored()) apply('system');
+        });
+        function setNav(open) {
+          document.body.classList.toggle('nav-open', open);
+          if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        document.querySelectorAll('[data-close-nav], #sidebar a').forEach(function (node) {
+          node.addEventListener('click', function () { setNav(false); });
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+      })();
+    </script></body></html>

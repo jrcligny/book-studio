@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>book-studio specifications</title><meta name="description" content="Behavioral specifications for book-studio, generated from the OpenSpec files in the repository."><link rel="icon" href="/book-studio/favicon.svg" type="image/svg+xml"><script>
+      (function () {
+        var stored = localStorage.getItem('book-studio-theme');
+        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = stored === 'dark' || (stored !== 'light' && systemDark);
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script><link rel="stylesheet" href="/book-studio/_astro/Base.YOneSenk.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Contents</button><a class="brand" href="/book-studio/">book<span>-studio</span></a><span class="spacer"></span><button class="theme" type="button" id="theme-toggle">Theme</button><a href="https://github.com/jrcligny/book-studio">GitHub</a></header><div class="backdrop" data-close-nav></div><div class="shell"><nav id="sidebar" class="nav" aria-label="Specifications"><p>Specs</p><a href="/book-studio/" aria-current="page">Overview</a><a href="/book-studio/specs/reader/"><span>Reader</span><span class="muted">10</span></a><a href="/book-studio/specs/annotations/"><span>Annotations</span><span class="muted">21</span></a><a href="/book-studio/specs/anchoring/"><span>Anchoring</span><span class="muted">9</span></a><a href="/book-studio/specs/reconcile/"><span>Reconcile</span><span class="muted">9</span></a><a href="/book-studio/specs/mcp/"><span>MCP</span><span class="muted">6</span></a><a href="/book-studio/specs/exports/"><span>Exports</span><span class="muted">8</span></a><a href="/book-studio/specs/translation/"><span>Translation</span><span class="muted">11</span></a><p>Design docs</p><a href="/book-studio/docs/annotations/">Annotation specification</a><a href="/book-studio/docs/reader/">Reader specification</a><a href="/book-studio/docs/translation/">Translation design</a><a href="/book-studio/docs/exports/">Exports design</a><a href="/book-studio/docs/schema/">Event schema</a><a href="/book-studio/docs/example/">Sample export</a></nav><main id="content" class="main"><div class="wrap"><p class="status">Generated from openspec/specs</p><h1>Specifications</h1><p class="lede">Behavioral contracts for the book studio. This site is built from the OpenSpec files in the repository, so the published pages and the specs cannot drift apart.</p><p>7 domains, 74 requirements, 116 scenarios. Architecture and decisions stay in the design documents linked below.</p><label class="muted" for="filter">Filter domains</label><input id="filter" class="filter" type="search" placeholder="Filter by name or status" autocomplete="off"><div class="grid" id="domains"><a class="card" href="/book-studio/specs/reader/" data-text="reader"><h2>Reader</h2><p>The reader is the one Markdown renderer and static site shell shared by the public GitHub Pages site of the books and by the annotation reading view. It maps every displayed charac…</p><div class="counts"><span class="count">10 requirements</span><span class="count">16 scenarios</span></div></a><a class="card" href="/book-studio/specs/annotations/" data-text="annotations"><h2>Annotations</h2><p>This spec is the behavioral contract of review remarks: events, projections, categories, identity, and the rule that humans decide. Decisions D1–D21 and the table layouts stay in […</p><div class="counts"><span class="count">21 requirements</span><span class="count">37 scenarios</span></div></a><a class="card" href="/book-studio/specs/anchoring/" data-text="anchoring"><h2>Anchoring</h2><p>An annotation is tied to a passage the way a diff hunk is. The quote plus the context before and after it is the identity of the anchor. A stored character position is only a hint.…</p><div class="counts"><span class="count">9 requirements</span><span class="count">14 scenarios</span></div></a><a class="card" href="/book-studio/specs/reconcile/" data-text="reconcile"><h2>Reconcile</h2><p>A GitHub Action in the books repository, or the manual Reconcile now control, tells the annotation service that the default branch moved. The Action sends Authorization: Bearer wit…</p><div class="counts"><span class="count">9 requirements</span><span class="count">14 scenarios</span></div></a><a class="card" href="/book-studio/specs/mcp/" data-text="mcp"><h2>MCP</h2><p>Grok reads annotations and records verdicts through a Model Context Protocol server on Streamable HTTP. The AI proposes. A human in book-studio decides. The tool list, the batch ru…</p><div class="counts"><span class="count">6 requirements</span><span class="count">11 scenarios</span></div></a><a class="card" href="/book-studio/specs/exports/" data-text="exports"><h2>Exports</h2><p>Book PDF and chapter cheat sheets are independent add-ons. They consume the shared reader and the book configuration. They do not import the annotation or translation modules. The …</p><div class="counts"><span class="count">8 requirements</span><span class="count">10 scenarios</span></div></a><a class="card" href="/book-studio/specs/translation/" data-text="translation"><h2>Translation</h2><p>A human produces a manual English edition of each French book. Git holds the published Markdown. A future modules/translation holds drafts and workflow. The AI is a checker only. T…</p><div class="counts"><span class="count">11 requirements</span><span class="count">14 scenarios</span></div></a></div><h2>Design documents</h2><p>These pages are the same Markdown, schema, and sample export that live in <code>docs/</code>.</p><div class="grid"><a class="card" href="/book-studio/docs/annotations/"><h2>Annotation specification</h2><p>Architecture, decisions D1–D21, and the annotation MVP notes.</p></a><a class="card" href="/book-studio/docs/reader/"><h2>Reader specification</h2><p>Renderer, source map, site shell, and the published package contract.</p></a><a class="card" href="/book-studio/docs/translation/"><h2>Translation design</h2><p>Manual English edition. Specified, not built.</p></a><a class="card" href="/book-studio/docs/exports/"><h2>Exports design</h2><p>Book PDF and cheat sheets. Specified, not built.</p></a><a class="card" href="/book-studio/docs/schema/"><h2>Event schema</h2><p>JSON Schema for one annotation event and for each JSONL export line.</p></a><a class="card" href="/book-studio/docs/example/"><h2>Sample export</h2><p>example.jsonl, the canonical sample of nineteen annotation events.</p></a></div><p class="footer">Published at <a href="https://jrcligny.github.io/book-studio/">jrcligny.github.io/book-studio</a>. Accent colours are ink, slate, and blue.</p></div></main></div><script>
+      (function () {
+        var key = 'book-studio-theme';
+        var button = document.getElementById('theme-toggle');
+        var toggle = document.querySelector('.nav-toggle');
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function stored() { return localStorage.getItem(key); }
+        function apply(mode) {
+          var dark = mode === 'dark' || (mode !== 'light' && media.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (button) button.textContent = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+        }
+        apply(stored() || 'system');
+        if (button) {
+          button.addEventListener('click', function () {
+            var order = ['system', 'light', 'dark'];
+            var current = stored() || 'system';
+            var next = order[(order.indexOf(current) + 1) % order.length];
+            if (next === 'system') localStorage.removeItem(key);
+            else localStorage.setItem(key, next);
+            apply(next);
+          });
+        }
+        media.addEventListener('change', function () {
+          if (!stored()) apply('system');
+        });
+        function setNav(open) {
+          document.body.classList.toggle('nav-open', open);
+          if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        document.querySelectorAll('[data-close-nav], #sidebar a').forEach(function (node) {
+          node.addEventListener('click', function () { setNav(false); });
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+      })();
+    </script></body></html><script>
+  var input = document.getElementById('filter');
+  var cards = document.querySelectorAll('#domains .card');
+  if (input) {
+    input.addEventListener('input', function () {
+      var query = input.value.trim().toLowerCase();
+      cards.forEach(function (card) {
+        var text = card.getAttribute('data-text') || '';
+        card.hidden = query.length > 0 && !text.includes(query);
+      });
+    });
+  }
+</script>

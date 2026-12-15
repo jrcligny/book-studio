@@ -1,0 +1,780 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reader specification · book-studio</title><meta name="description" content="Behavioral specifications for book-studio, generated from the OpenSpec files in the repository."><link rel="icon" href="/book-studio/favicon.svg" type="image/svg+xml"><script>
+      (function () {
+        var stored = localStorage.getItem('book-studio-theme');
+        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = stored === 'dark' || (stored !== 'light' && systemDark);
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script><link rel="stylesheet" href="/book-studio/_astro/Base.YOneSenk.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Contents</button><a class="brand" href="/book-studio/">book<span>-studio</span></a><span class="spacer"></span><button class="theme" type="button" id="theme-toggle">Theme</button><a href="https://github.com/jrcligny/book-studio">GitHub</a></header><div class="backdrop" data-close-nav></div><div class="shell"><nav id="sidebar" class="nav" aria-label="Specifications"><p>Specs</p><a href="/book-studio/">Overview</a><a href="/book-studio/specs/reader/"><span>Reader</span><span class="muted">10</span></a><a href="/book-studio/specs/annotations/"><span>Annotations</span><span class="muted">21</span></a><a href="/book-studio/specs/anchoring/"><span>Anchoring</span><span class="muted">9</span></a><a href="/book-studio/specs/reconcile/"><span>Reconcile</span><span class="muted">9</span></a><a href="/book-studio/specs/mcp/"><span>MCP</span><span class="muted">6</span></a><a href="/book-studio/specs/exports/"><span>Exports</span><span class="muted">8</span></a><a href="/book-studio/specs/translation/"><span>Translation</span><span class="muted">11</span></a><p>Design docs</p><a href="/book-studio/docs/annotations/">Annotation specification</a><a href="/book-studio/docs/reader/" aria-current="page">Reader specification</a><a href="/book-studio/docs/translation/">Translation design</a><a href="/book-studio/docs/exports/">Exports design</a><a href="/book-studio/docs/schema/">Event schema</a><a href="/book-studio/docs/example/">Sample export</a></nav><main id="content" class="main"><div class="wrap"><p class="status">Rendered from docs/reader/SPEC.md</p><h1>Reader specification</h1><p><a href="https://github.com/jrcligny/book-studio/blob/main/docs/reader/SPEC.md">View source on GitHub</a></p><article class="prose"><h1 id="reader-specification">Reader: specification</h1>
+<p>Behavioral requirements that stay in sync with <code>packages/reader</code> are in <a href="/book-studio/specs/reader/">openspec/specs/reader</a>. This document remains the architecture and the package contract. Export-addon behavior is in <a href="/book-studio/specs/exports/">openspec/specs/exports</a>.</p>
+<p>Status: this document is the specification of the reader and lives in <code>jrcligny/book-studio</code>. The code now lives in this repository as <code>packages/reader</code> (<code>@jrcligny/reader</code>), ported from <a href="https://github.com/jrcligny/ai-generated-books" rel="noopener noreferrer">`jrcligny/ai-generated-books`</a> <code>tools/reader</code> on <code>feat/reader</code> (<a href="https://github.com/jrcligny/ai-generated-books/pull/22" rel="noopener noreferrer">PR #22</a>). The journal checks (<code>checkAnnotationCategories</code>, <code>--base</code>, <code>READER_BASE_REF</code>) were removed on the move and are not part of the public entry. <code>loadBookCategories</code> is exported. Section 12&#39;s app mode is the annotation service in <code>modules/annotation</code>, which renders with this package. Section 15 (export add-ons) is still planned. The books repository is not edited by this move: rejected categories <code>workshop</code>, <code>listing</code> and <code>math</code> remain there until the owner removes them.</p>
+<p><strong>Decision (2026-12-07):</strong> the code moves to <code>packages/reader</code> in this repository, so the specification and the implementation stay together (annotation SPEC §3.5, decision D19). Until the move is done, a change of the code or of this spec must be made with the other in mind, in two pull requests. When the code moves, the rejected per-book categories <code>workshop</code>, <code>listing</code> and <code>math</code> are removed from that tree (annotation SPEC §6.1); this pass does not modify <code>ai-generated-books</code>.</p>
+<p>The reader is the shared core of the <code>book-studio</code> monorepo (README, annotation SPEC §3.5). The annotation module, the later translation module and the export add-ons all consume it as a versioned package (section 14). They do not add Markdown parsers of their own. The annotation service is specified in <a href="/book-studio/docs/annotations/">`../annotations/SPEC.md`</a>, referred to below as <strong>the annotation SPEC</strong>. This document does not restate it. Annotations are <strong>not stored in the books repository</strong>: the reader holds no annotation data.</p>
+<p>Language rule: everything outside the books is in English (site chrome, labels, <code>aria-label</code>s, messages, comments, documentation, YAML keys and descriptions). Book content (chapters, glossaries, titles, callout labels) stays in the book language (French) and is never translated by the reader.</p>
+<h2 id="1-goals">1. Goals</h2>
+<ol>
+<li>One renderer, <code>render(md) → { html, sourceMap }</code>, shared by the static site, the annotation app (section 12) and the export add-ons (section 15).</li>
+<li>Every displayed character of an annotatable block maps back to a character of the <code>.md</code> source, so annotations anchor to the Markdown (annotation SPEC §5.2).</li>
+<li>A static site on GitHub Pages: per-book contents, sidebar, previous / next, breadcrumb, glossary tooltips, cross-reference links, full-text search, light and dark themes, and (planned) download links for export artifacts.</li>
+<li>Nothing is written to the chapters. Generated files are limited to the glossary page (from <code>glossary.yml</code>) and the initial configuration files (<code>init-*</code>). PDF and cheat-sheet artifacts are produced by add-ons in CI, not by this renderer writing into the book tree.</li>
+</ol>
+<h2 id="2-architecture">2. Architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Location</th>
+<th>Technology</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Renderer</td>
+<td><code>src/render.ts</code>, <code>src/sourcemap.ts</code>, <code>src/text.ts</code></td>
+<td>unified (remark-parse, remark-gfm, remark-rehype, custom hast transforms, rehype-stringify), github-slugger</td>
+<td>Pure function, no disk access, runs in Node and the browser</td>
+</tr>
+<tr>
+<td>Loaders</td>
+<td><code>src/books.ts</code>, <code>src/glossary.ts</code>, <code>src/categories.ts</code></td>
+<td>yaml</td>
+<td>Read the configuration files of section 4</td>
+</tr>
+<tr>
+<td>Site model</td>
+<td><code>src/site/model.ts</code></td>
+<td>—</td>
+<td><code>buildSiteModel({ root, base, repo, branch })</code>: renders every written piece once, computes URLs, previous / next, navigation tree, tooltip data, categories, statistics and broken cross-references. Framework-free, cached per options</td>
+</tr>
+<tr>
+<td>Site</td>
+<td><code>web/</code> (Astro <code>srcDir</code>), <code>astro.config.mjs</code></td>
+<td>Astro 7 (static output), React 19 islands, Tailwind CSS 4, shadcn/ui (Radix), Pagefind, Mermaid</td>
+<td>Pages, endpoints, chrome</td>
+</tr>
+<tr>
+<td>Annotation helpers</td>
+<td><code>client/anchor.js</code>, <code>/assets/sourcemap.js</code></td>
+<td>Plain ES modules</td>
+<td>DOM range ↔ block offsets ↔ source range</td>
+</tr>
+<tr>
+<td>Annotation app (planned)</td>
+<td><code>modules/annotation</code> in <code>book-studio</code> (not built)</td>
+<td>Astro SSR (Node adapter), same components, React islands</td>
+<td>Reading view of the annotation module, section 12</td>
+</tr>
+<tr>
+<td>CLI</td>
+<td><code>src/cli/*.ts</code></td>
+<td>Node ≥ 22.18 (type stripping)</td>
+<td><code>check</code>, <code>report</code>, <code>gen-glossary</code>, <code>init-books</code>, <code>init-glossary</code></td>
+</tr>
+<tr>
+<td>Export add-ons (planned)</td>
+<td><code>addons/pdf</code>, <code>addons/cheatsheet</code> in <code>book-studio</code></td>
+<td>Shared <code>render()</code>, add-on CSS / Puppeteer</td>
+<td>Artifact producers; they do not parse Markdown themselves (section 15)</td>
+</tr>
+</tbody></table>
+<h3 id="21-why-astro-with-react-islands">2.1 Why Astro with React islands</h3>
+<ul>
+<li>The chapter HTML is static and must stay byte-identical to the output of <code>render()</code>: the source map counts the <code>textContent</code> of its blocks. Astro injects it with <code>set:html</code> and never hydrates it. A React single-page app would render the article through React, which risks touching the annotatable markup and needs client-side routing on GitHub Pages.</li>
+<li>Only the chrome needs interactivity, and shadcn/ui components are React: Astro hydrates them as islands (<code>client:load</code>, <code>client:idle</code>).</li>
+<li>Astro produces a plain static <code>dist/</code> with a configurable <code>base</code>, which GitHub Pages serves as is. shadcn/ui supports Astro officially (<code>components.json</code>, <code>@/</code> alias).</li>
+</ul>
+<h3 id="22-components">2.2 Components</h3>
+<p>shadcn/ui components live in <code>web/components/ui/</code> and are added with the shadcn CLI (<code>npx shadcn add &lt;name&gt;</code>, configuration in <code>components.json</code>, style <code>radix-nova</code>, base color neutral). The reader chrome in <code>web/components/reader/</code> composes them:</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>shadcn/ui parts</th>
+<th>Hydration</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SiteHeader</code></td>
+<td>Sheet, Button, ScrollArea</td>
+<td><code>client:load</code></td>
+<td>Sticky header: menu button (below <code>lg</code>) opening a left Sheet with <code>NavTree</code>, site title, <code>SearchDialog</code>, <code>ThemeToggle</code></td>
+</tr>
+<tr>
+<td><code>SideNav</code></td>
+<td>ScrollArea</td>
+<td><code>client:load</code></td>
+<td>Desktop sidebar (<code>lg</code> and up), sticky, scrolls the current item into view</td>
+</tr>
+<tr>
+<td><code>NavTree</code></td>
+<td>Collapsible</td>
+<td>(inside the above)</td>
+<td>Books › parts › pieces. The current book and part start open; the current page has <code>aria-current=&quot;page&quot;</code> and an accent background; planned pieces are greyed, not links, labelled &quot;planned&quot;. Titles carry <code>lang</code> of the book</td>
+</tr>
+<tr>
+<td><code>ThemeToggle</code></td>
+<td>DropdownMenu, Button</td>
+<td><code>client:load</code></td>
+<td>Light / Dark / System, see section 8</td>
+</tr>
+<tr>
+<td><code>SearchDialog</code></td>
+<td>Command (cmdk) in CommandDialog, Button</td>
+<td><code>client:load</code></td>
+<td><code>Ctrl K</code> / <code>⌘ K</code> or the header button; loads <code>&lt;base&gt;pagefind/pagefind.js</code> on first open; results show title, book and excerpt; &quot;not available&quot; message when the index is missing</td>
+</tr>
+<tr>
+<td><code>SiteBreadcrumb</code></td>
+<td>Breadcrumb</td>
+<td>static</td>
+<td>Books › book › part › piece</td>
+</tr>
+<tr>
+<td><code>Pager</code></td>
+<td>Button (<code>asChild</code>, outline)</td>
+<td>static</td>
+<td>Previous / next with the target piece title, at the top and bottom of each page; Contents link at the ends of a book</td>
+</tr>
+<tr>
+<td><code>GlossaryPopover</code></td>
+<td>Popover with a virtual anchor</td>
+<td><code>client:idle</code></td>
+<td>Tooltip for <code>a.gloss</code> links, see section 6.4</td>
+</tr>
+<tr>
+<td>Downloads (planned)</td>
+<td>Button or link in the book and chapter chrome</td>
+<td>static</td>
+<td>“Download PDF”, “Cheat sheet” (and later other artifacts) when <code>book.yml</code> declares <code>exports:</code> (section 15). The files are CI artifacts of <code>ai-generated-books</code>, not generated by the Pages build.</td>
+</tr>
+</tbody></table>
+<p>Layout: <code>web/layouts/Reader.astro</code>. Pages: <code>web/pages/index.astro</code> (home, from the root <code>README.md</code>), <code>web/pages/[book]/index.astro</code> (book home, from the book <code>README.md</code>, &quot;Start reading&quot; button), <code>web/pages/[book]/[chapter]/index.astro</code> (a piece).</p>
+<h3 id="23-page-structure">2.3 Page structure</h3>
+<pre class="source"><code class="language-html">&lt;html lang=&quot;en&quot;&gt;                       &lt;!-- chrome language --&gt;
+  &lt;head&gt; … inline theme script (section 8) … &lt;/head&gt;
+  &lt;body data-base data-book data-chapter&gt;
+    &lt;header&gt;…&lt;/header&gt;  &lt;aside&gt;…&lt;/aside&gt;
+    &lt;main id=&quot;content&quot;&gt;
+      &lt;nav aria-label=&quot;Breadcrumb&quot;&gt;…&lt;/nav&gt;  &lt;nav class=&quot;pager&quot;&gt;…&lt;/nav&gt;
+      &lt;article id=&quot;text&quot; lang=&quot;fr&quot; data-annotatable data-source=&quot;&lt;book&gt;/&lt;file&gt;.md&quot;
+               data-book data-chapter data-pagefind-body class=&quot;reader-prose prose …&quot;&gt;
+        … output of render(), unchanged …
+      &lt;/article&gt;
+      &lt;nav class=&quot;pager&quot;&gt;…&lt;/nav&gt;  &lt;footer&gt;View source on GitHub · Source map&lt;/footer&gt;
+    &lt;/main&gt;
+  &lt;/body&gt;
+&lt;/html&gt;</code></pre>
+<p>Book content inside the chrome (titles in the navigation, breadcrumb, pager, search results, tooltips) carries <code>lang</code> of the book.</p>
+<h3 id="24-endpoints">2.4 Endpoints</h3>
+<table>
+<thead>
+<tr>
+<th>URL (under the base path)</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;book&gt;/&lt;piece&gt;/page.json</code></td>
+<td><code>{ book, chapter, source, title, headings, sourceMap }</code></td>
+</tr>
+<tr>
+<td><code>&lt;book&gt;/glossary.json</code></td>
+<td>Tooltip data: <code>{ [entryId]: { term, en, definition, introduced, url, def: { url, title } | null, see } }</code> (HTML strings)</td>
+</tr>
+<tr>
+<td><code>&lt;book&gt;/categories.json</code></td>
+<td>Resolved annotation categories of the book (section 4.6). In app mode, also served dynamically at a <code>ref</code> (section 12.3)</td>
+</tr>
+<tr>
+<td><code>assets/sourcemap.js</code></td>
+<td><code>src/sourcemap.ts</code> with types stripped (<code>node:module</code> <code>stripTypeScriptTypes</code>)</td>
+</tr>
+<tr>
+<td><code>assets/anchor.js</code></td>
+<td><code>client/anchor.js</code></td>
+</tr>
+<tr>
+<td><code>pagefind/</code></td>
+<td>Search index (<code>pagefind --site dist --force-language fr</code>, only <code>[data-pagefind-body]</code>)</td>
+</tr>
+</tbody></table>
+<h2 id="3-urls">3. URLs</h2>
+<ul>
+<li>Base path: <code>READER_BASE</code> (default <code>/ai-generated-books/</code>), site origin <code>READER_SITE</code> (default <code>https://jrcligny.github.io</code>). Trailing slashes always, one <code>index.html</code> per directory.</li>
+<li>Home <code>/</code>, book <code>/&lt;book&gt;/</code>, piece <code>/&lt;book&gt;/&lt;id&gt;/</code> where <code>&lt;id&gt;</code> is the piece id of <code>book.yml</code>. Default ids, by role: <code>preface</code>, <code>part-1</code> (part opening), <code>chapter-4</code>, <code>conclusion</code>, <code>appendix-a</code>, <code>glossary</code>, else the slug of the title.</li>
+<li>An id is the URL: renaming it changes the URL; renaming a file does not (add the former name to <code>aliases</code>).</li>
+<li>Links between Markdown files (<code>NN-x.md#anchor</code>, including former names in <code>aliases</code>) are rewritten to the absolute page URL. Links to other repository files (<code>STYLE.md</code>, <code>PLAN.md</code>) go to <code>https://github.com/&lt;repo&gt;/blob/&lt;branch&gt;/&lt;path&gt;</code>. External links are kept.</li>
+<li>Heading anchors are those of github.com (github-slugger, duplicates suffixed <code>-1</code>, <code>-2</code>). Caption anchors: <code>#figure-2-1</code>, <code>#table-7-1</code>, <code>#example-3-1</code> (section 6.5).</li>
+</ul>
+<h2 id="4-configuration-files">4. Configuration files</h2>
+<p>All files are YAML. Keys and comments are in English; titles, terms and labels of the books stay in French. Unknown keys are ignored.</p>
+<h3 id="41-booksyml-repository-root">4.1 `books.yml` (repository root)</h3>
+<pre class="source"><code class="language-yaml">books:
+  - id: fondamentaux-machine-learning   # URL segment, stable
+    title: Fondamentaux du Machine Learning
+    lang: fr                            # BCP 47; default fr
+    status: in-progress                 # complete | in-progress
+    dir: fondamentaux-machine-learning  # folder, relative to the root
+    style: STYLE.md                     # optional, style guide of the book</code></pre>
+<p>When absent: every folder with a <code>README.md</code> and <code>NN-*.md</code> files is a book (<code>init-books</code> writes the file).</p>
+<h3 id="42-bookyml">4.2 `<book>/book.yml`</h3>
+<pre class="source"><code class="language-yaml">caption_style: dot          # dot (&quot;Figure 2-1. Title&quot;) | dash (&quot;Figure 2-1 — Title&quot;)
+parts:
+  - id: front-matter        # front-matter | part-N | back-matter | planned
+    title: null             # section title from the README (book language); null for front matter
+    chapters:
+      - id: chapter-2       # URL slug (section 3)
+        file: 03-ch02.md    # relative to the book folder (future name when planned)
+        number: 2           # chapter: integer; part: integer; appendix: letter
+        title: &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;
+        status: written     # written | planned
+        aliases: []         # former file names</code></pre>
+<p>When absent: the structure is read from the book <code>README.md</code> (contents lists, and the « À venir » table for planned pieces, placed before the back matter). <code>npm run check</code> fails when <code>book.yml</code> and the README disagree on the sequence of pieces (file, title, status), when a <code>written</code> file is missing, on an invalid status, or on duplicate ids. <code>id</code> and <code>aliases</code> are free.</p>
+<p><strong><code>exports</code> (planned).</strong> A book that should produce artifacts declares an <code>exports:</code> block in this file (format in <a href="/book-studio/docs/exports/">`../exports/DESIGN.md`</a>). Absent means no download links in the chrome and no export artifacts for that book. The reader does not run the add-ons; CI in <code>ai-generated-books</code> does.</p>
+<h3 id="43-glossaryyml">4.3 `<book>/glossary.yml`</h3>
+<p>Source of truth of the glossary. The glossary page (<code>file</code>) is generated from it by <code>npm run gen-glossary</code>; <code>npm run check</code> fails when they differ.</p>
+<pre class="source"><code class="language-yaml">schema: 1
+file: 25-glossaire.md         # generated page
+preamble: |                   # Markdown before the table (title, introduction, caption)
+header: [Terme français, Terme anglais, Définition, Chapitre]
+entries:
+  - id: définition-doutil     # slug of the term; anchor on the glossary page
+    term: définition d&#39;outil  # table columns, raw Markdown, book language
+    en: &quot;*tool definition*&quot;
+    definition: Nom, description et paramètres d&#39;un outil…
+    introduced: chap. 4
+    forms: [définitions d&#39;outils]   # variants matched in the text (plain text)
+    aliases: []                     # other names, matched case-sensitively
+    case_sensitive: false           # true for acronyms and proper nouns
+    link: auto                      # auto | first | never
+    see: null                       # &quot;→ voir&quot; redirect: id of the target entry
+postamble: |                  # Markdown after the table (notes, English-French index)</code></pre>
+<p><code>init-glossary</code> filled <code>forms</code> with the plurals actually used in the book, <code>case_sensitive</code> for acronyms, <code>see</code> for « → voir » rows, and <code>link: first</code> for very common words (modèle, agent, outil, contexte, tour, cycle, exemple, variable, lot, cible, guide, prédiction, coût).</p>
+<h3 id="44-readeryml-optional">4.4 `<book>/reader.yml` (optional)</h3>
+<pre class="source"><code class="language-yaml">glossary_link_density: chapter   # chapter | section | all | none
+crossrefs: true                  # link textual cross-references
+callouts:                        # bold callout label (book language) → type; merged with the defaults
+  Point clé: key</code></pre>
+<p>Default callouts: <code>Point clé</code> → key, <code>Attention</code> / <code>Warning</code> → warning, <code>Note</code> → note, <code>Tip</code> → tip, <code>Sur le terrain</code> → field, <code>Pour aller plus loin</code> → further, <code>Zone d&#39;incertitude</code> / <code>Attention — Zone d&#39;incertitude</code> → uncertain, <code>Encadré</code> → sidebar.</p>
+<h3 id="45-annotationscategoriesbaseyml">4.5 `annotations/categories.base.yml`</h3>
+<p>Base annotation categories. Fields, base list and rules: annotation SPEC §6.1. <strong>Where the files live:</strong> the base list and the per-book files stay in the repository, next to the book they configure. They are book configuration, reviewed in pull requests and versioned with the text, not annotation data: the annotation service reads them at a git ref and never writes them (annotation SPEC §6.1). Summary of the fields as read by <code>src/categories.ts</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Required</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>yes</td>
+<td><code>^[a-z][a-z0-9_]*$</code>, English, stable</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>yes</td>
+<td>English label shown in the UI</td>
+</tr>
+<tr>
+<td><code>label_fr</code></td>
+<td>no</td>
+<td>French label</td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td>yes</td>
+<td>Hex color</td>
+</tr>
+<tr>
+<td><code>default_action</code></td>
+<td>yes</td>
+<td>Action of annotation SPEC §6.2</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>no</td>
+<td>When to use the category, in English</td>
+</tr>
+<tr>
+<td><code>deprecated</code></td>
+<td>no</td>
+<td><code>true</code>: valid for existing events, refused for new <code>created</code> events</td>
+</tr>
+</tbody></table>
+<h3 id="46-annotation-categoriesyml-optional">4.6 `<book>/annotation-categories.yml` (optional)</h3>
+<pre class="source"><code class="language-yaml">extends: base            # base | none
+add:
+  - { id: math, label: Formula or calculation, label_fr: Formule ou calcul, color: &quot;#4f46e5&quot;, default_action: verify }
+remove: [cut]
+override:
+  style: { label: O&#39;Reilly style }</code></pre>
+<p><code>resolveCategories(base, book)</code>:</p>
+<ol>
+<li>Start from the base list, or an empty list with <code>extends: none</code>. Any other <code>extends</code> value is an error.</li>
+<li><code>remove</code>: unknown id → error; <code>structure</code>, <code>fact_check</code> or <code>example</code> → error (protected, <code>PROTECTED_CATEGORIES</code>).</li>
+<li><code>override</code>: any field except <code>id</code>; unknown or removed id → error.</li>
+<li><code>add</code>: needs <code>id</code>, <code>label</code>, <code>color</code>, <code>default_action</code>; invalid or existing id → error.</li>
+<li>The result must contain <code>structure</code>, <code>fact_check</code> and <code>example</code> (with <code>extends: none</code>, add them back).</li>
+</ol>
+<p><code>getCategories(bookId, root)</code> returns the resolved list; without the book file, the base list. Whether an event uses a category of the book&#39;s list, or a retired one, is checked by the annotation service when it writes the event, with an alert in the app after a default-branch advance if a used category was removed (annotation SPEC §6.1, §10.4); the reader checks only the files. Current per-book additions (proposals): <code>workshop</code> (construire-agent-conversationnel), <code>listing</code> (construire-coding-agent), <code>math</code> (fondamentaux-machine-learning).</p>
+<h2 id="5-source-map">5. Source map</h2>
+<h3 id="51-source-normalisation">5.1 Source normalisation</h3>
+<p><code>normalizeSource(md)</code>: CRLF and CR → LF, then Unicode NFC. All positions refer to the normalised source. The rendering never changes the source text.</p>
+<h3 id="52-blocks">5.2 Blocks</h3>
+<ul>
+<li>Annotatable blocks are the leaf blocks: <code>p</code>, <code>h1</code>–<code>h6</code>, <code>td</code>, <code>th</code>, <code>pre</code>, and <code>span.li-text</code> wrapping the inline content of a list item (nested lists stay outside it). Blocks never nest.</li>
+<li>Each block carries <code>data-sid=&quot;b&lt;N&gt;&quot;</code> (unique in the page) and <code>data-src=&quot;&lt;start&gt;-&lt;end&gt;&quot;</code> (UTF-16 range of the block in the source).</li>
+<li>Elements added by the renderer (heading anchor links, Mermaid SVG container) carry <code>data-generated</code> and contain no text inside a block. Glossary links and cross-references wrap source text without changing it. CSS adds no generated content inside blocks.</li>
+</ul>
+<h3 id="53-format">5.3 Format</h3>
+<pre class="source"><code class="language-jsonc">{
+  &quot;version&quot;: 1,
+  &quot;source&quot;: &quot;&lt;book&gt;/&lt;file&gt;.md&quot;,
+  &quot;unit&quot;: &quot;utf16&quot;,
+  &quot;length&quot;: 18234,                       // length of the normalised source
+  &quot;blocks&quot;: [
+    { &quot;sid&quot;: &quot;b12&quot;, &quot;tag&quot;: &quot;p&quot;, &quot;start&quot;: 2100, &quot;end&quot;: 2480, &quot;length&quot;: 371,
+      &quot;runs&quot;: [[0, 2100, 55], [55, 2156, 20]] }   // [offset in block textContent, source start, length]
+  ]
+}</code></pre>
+<p>Invariant (tested on every page, before and after the Astro build): for every run <code>[o, s, l]</code> of a block, <code>block.textContent.slice(o, o + l) === source.slice(s, s + l)</code>, and <code>block.textContent.length === length</code>. Text without a run (decoded entities, escapes, collapsed whitespace) maps to no source position.</p>
+<h3 id="54-conversions">5.4 Conversions</h3>
+<ul>
+<li><code>renderedRangeToSource(map, source, startSid, startOffset, endSid, endOffset)</code> → <code>{ start, end, startCp, endCp, exact }</code>: UTF-16 and code point positions (annotation SPEC §5.2 counts code points) and the quote read from the source. A selection across emphasis includes the Markdown markers.</li>
+<li><code>sourceRangeToRendered(map, start, end)</code> → <code>[{ sid, start, end }]</code>, to highlight an annotation.</li>
+<li><code>client/anchor.js</code>: <code>rangeToBlockOffsets(range)</code>, <code>blockOffsetsToRange(root, sid, start, end)</code>, <code>pointToBlockOffset(node, offset)</code>.</li>
+</ul>
+<h2 id="6-rendering-rules">6. Rendering rules</h2>
+<h3 id="61-markdown">6.1 Markdown</h3>
+<p>CommonMark + GFM (tables, strikethrough, autolinks, task lists). No raw HTML is rendered from the chapters.</p>
+<h3 id="62-glossary-links">6.2 Glossary links</h3>
+<ul>
+<li>Matching is done per text node, outside headings, code, existing links, captions, Mermaid sources and the glossary page itself.</li>
+<li>The longest match wins (« grand modèle de langage » over « modèle »), without overlaps or nested links.</li>
+<li>No-break spaces, thin spaces and straight or curly apostrophes are equivalent. Case is ignored unless <code>case_sensitive</code>; aliases are always case-sensitive. Accents count. Word boundaries are Unicode letters, digits, <code>_</code> and the hyphen: « Meta-Harness » does not contain « harness ».</li>
+<li>Density (<code>glossary_link_density</code>): <code>chapter</code> (default) links the first occurrence of each entry per page; <code>section</code> once per H2 section; <code>all</code> every occurrence; <code>none</code> disables links. Entry policy: <code>link: first</code> links only the first occurrence in the book (in reading order); <code>link: never</code> never links.</li>
+<li><code>see: &lt;id&gt;</code>: occurrences link to the target entry.</li>
+</ul>
+<h3 id="63-definitions">6.3 Definitions</h3>
+<p>A term defined in the text as <code>**term** (*english*)</code> or <code>*term* (*english*)</code> gets the anchor <code>def-&lt;id&gt;</code> (highlighted when targeted). The tooltip links to this definition (&quot;Defined in&quot;) and to the glossary entry.</p>
+<h3 id="64-tooltips">6.4 Tooltips</h3>
+<ul>
+<li>One shared Popover (<code>#gloss-tip</code>, <code>role=&quot;tooltip&quot;</code>) anchored virtually on the hovered or focused <code>a.gloss</code>; the link itself stays plain HTML in the article.</li>
+<li>Opens on hover and keyboard focus (the link gets <code>aria-describedby=&quot;gloss-tip&quot;</code>), closes on leave, blur or <code>Escape</code>. On touch screens, the first tap opens it, the second follows the link. Without JavaScript, the link leads to the glossary entry.</li>
+<li>Content: term (book language), English term, definition, &quot;Glossary entry&quot;, &quot;Defined in: …&quot;, &quot;Introduced: …&quot;.</li>
+</ul>
+<h3 id="65-captions">6.5 Captions</h3>
+<p>A paragraph made only of an emphasised <code>Figure|Tableau|Exemple &lt;key&gt;. Title</code> (or <code>— Title</code> with <code>caption_style: dash</code>) gets <code>class=&quot;caption caption-&lt;figure|table|example&gt;&quot;</code> and the id <code>&lt;figure|table|example&gt;-&lt;key&gt;</code> in lower case (<code>table-g-1</code>).</p>
+<h3 id="66-textual-cross-references">6.6 Textual cross-references</h3>
+<p>Recognised in the book language and linked when the target piece is written; otherwise left as text:</p>
+<table>
+<thead>
+<tr>
+<th>Text</th>
+<th>Query</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>« Chapitre 4 », « chap. 4 », « chapitres 7 et 8 » (lists with <code>,</code>, <code>et</code>, <code>à</code>, <code>ou</code>)</td>
+<td><code>chapter:4</code></td>
+<td>page of chapter 4</td>
+</tr>
+<tr>
+<td>« Figure 2-1 », « Tableau 7-1 », « Exemple 3-1 »</td>
+<td><code>figure:2-1</code> …</td>
+<td>chapter page + caption anchor; prefix <code>G</code> → glossary page, a letter → appendix</td>
+</tr>
+<tr>
+<td>« partie II »</td>
+<td><code>part:2</code></td>
+<td>part opening page</td>
+</tr>
+<tr>
+<td>« annexe A »</td>
+<td><code>appendix:a</code></td>
+<td>appendix page</td>
+</tr>
+</tbody></table>
+<p>A cross-reference inside the current page links to the anchor only. <code>npm run build</code> fails if any cross-reference points to a missing anchor.</p>
+<h3 id="67-callouts">6.7 Callouts</h3>
+<p>A blockquote whose first paragraph starts with a known bold label (section 4.4, exact or prefix match) gets <code>class=&quot;callout callout-&lt;type&gt;&quot;</code>.</p>
+<h3 id="68-mermaid">6.8 Mermaid</h3>
+<p>A <code>```mermaid</code> block renders as <code>&lt;div class=&quot;mermaid-block&quot;&gt;&lt;pre class=&quot;mermaid-src&quot; data-sid …&gt;source&lt;/pre&gt;&lt;div class=&quot;mermaid-svg&quot; data-generated&gt;&lt;/div&gt;&lt;/div&gt;</code>. The browser draws the SVG in the generated container (Mermaid, <code>securityLevel: strict</code>), hides the source and adds a &quot;Show diagram source&quot; button. The source stays the annotatable block.</p>
+<h2 id="7-search">7. Search</h2>
+<p>Pagefind indexes only <code>article[data-pagefind-body]</code> (book text), with <code>--force-language fr</code> because the chrome is English but the content French. Metadata: <code>title</code>, <code>book</code>. The index is built after Astro (<code>npm run build</code>).</p>
+<h2 id="8-themes">8. Themes</h2>
+<ul>
+<li>Tokens: shadcn/ui CSS variables (oklch) in <code>web/styles/global.css</code>, <code>:root</code> for light and <code>.dark</code> for dark; Tailwind <code>dark:</code> variant bound to <code>.dark</code>. Reader content styles (<code>.reader-prose</code>: links, glossary links, definitions, captions, callouts, Mermaid) have variables for both themes. Typography: <code>@tailwindcss/typography</code> (<code>prose</code>, <code>dark:prose-invert</code>).</li>
+<li>Choice: <code>localStorage[&quot;reader-theme&quot;]</code> = <code>light</code> | <code>dark</code>; absent = System (follows <code>prefers-color-scheme</code> live).</li>
+<li>No flash: an inline script in <code>&lt;head&gt;</code> reads the choice before first paint and sets <code>class=&quot;dark&quot;</code> and <code>color-scheme</code> on <code>&lt;html&gt;</code>.</li>
+<li><code>ThemeToggle</code> updates the class, <code>color-scheme</code> and storage, then dispatches <code>reader:themechange</code> (<code>detail: { dark }</code>). Mermaid redraws its diagrams with the <code>dark</code> or <code>default</code> theme on that event. Tooltips, dialogs and menus use the theme tokens.</li>
+</ul>
+<h2 id="9-checks-and-ci">9. Checks and CI</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Fails when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>npm run check</code></td>
+<td>README ↔ <code>book.yml</code> mismatch (4.2); glossary page ≠ generation from <code>glossary.yml</code>; invalid category file or missing protected category (4.6)</td>
+</tr>
+<tr>
+<td><code>npm test</code></td>
+<td>Unit tests: renderer, glossary, source map fidelity on every page, configuration, categories, site model</td>
+</tr>
+<tr>
+<td><code>npm run build</code></td>
+<td>A cross-reference points to a missing anchor; Astro or Pagefind error</td>
+</tr>
+<tr>
+<td><code>npm run test:dist</code></td>
+<td>Post-build: <code>lang</code> attributes, inline theme script, every <code>data-sid</code> block of every page matches <code>page.json</code> against the normalised source, pager and navigation markup, endpoints and search index present</td>
+</tr>
+</tbody></table>
+<p>The reader&#39;s checks need no database and read no annotation data. Everything that depends on annotations (schema of events, categories in use, re-anchoring, triage, scope guard of AI batches) is checked by the annotation service when it writes events and after each default-branch advance, and reported in its own app, not as a GitHub check run (annotation SPEC §10), and not by this CI.</p>
+<p>Workflow: <code>ci/reader.yml</code> (to copy into <code>.github/workflows/</code>, see README &quot;Publishing&quot;). It runs on pull requests and pushes to <code>main</code>, runs <code>check</code>, <code>test</code>, <code>build</code> and <code>test:dist</code>, and deploys <code>dist/</code> to GitHub Pages from <code>main</code>. (The file in the repository still passes <code>--base</code>; section 13, item 1.)</p>
+<h2 id="10-accessibility">10. Accessibility</h2>
+<p>Skip link to <code>#content</code>; landmarks (<code>header</code>, <code>nav</code> &quot;Books and chapters&quot;, breadcrumb, <code>nav</code> &quot;Previous and next pages&quot;, <code>main</code>, <code>article</code>); <code>aria-current=&quot;page&quot;</code> in the navigation; icon buttons have English <code>aria-label</code>s (&quot;Open navigation&quot;, &quot;Change theme&quot;, &quot;Search the books&quot;); Radix handles focus trapping in the Sheet, dialog and menus; heading anchors are labelled &quot;Link to section: …&quot;.</p>
+<h2 id="11-limits">11. Limits</h2>
+<ul>
+<li>A glossary term split by a Markdown marker is not recognised (matching is per text node).</li>
+<li>Plurals are those of <code>forms</code>; no stemming.</li>
+<li>Decoded entities and escapes have no source position (coverage &gt; 99 %, not 100 %).</li>
+<li>Mermaid diagram text is annotated on the diagram source, not in the SVG.</li>
+</ul>
+<h2 id="12-annotation-app-mode-planned-not-built">12. Annotation-app mode (planned, not built)</h2>
+<p>Annotations are captured, stored and triaged by the <strong>annotation module</strong> (<code>modules/annotation</code> in this repository), which runs on the owner&#39;s single-node k3s cluster (an OVH VPS, reachable only through a Cloudflare Tunnel and Cloudflare Access) and keeps its data in Postgres (annotation SPEC §3, §13). Its user interface is this reader, built in a second mode. The static site is unchanged.</p>
+<h3 id="121-two-targets-one-renderer">12.1 Two targets, one renderer</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Static site</th>
+<th>Annotation app</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Host</td>
+<td>GitHub Pages</td>
+<td>App of the annotation module (<code>modules/annotation</code>), in <code>jrcligny/book-studio</code> (annotation SPEC §3.5, §13)</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Astro static output (<code>dist/</code>)</td>
+<td>Astro SSR with the Node adapter</td>
+</tr>
+<tr>
+<td>Source text</td>
+<td>Working tree at build time</td>
+<td>Git objects at a <code>ref</code>, read from the service&#39;s mirror (annotation SPEC §5.5)</td>
+</tr>
+<tr>
+<td>Audience</td>
+<td>Public</td>
+<td>Never public: only the people that Cloudflare Access authenticates and the service&#39;s allowlist admits (annotation SPEC §14)</td>
+</tr>
+<tr>
+<td>Annotations</td>
+<td>Never loaded, never shown, never stored in <code>dist/</code></td>
+<td>Highlights, threads, capture, triage</td>
+</tr>
+<tr>
+<td>Endpoints</td>
+<td>Static files</td>
+<td>Same URLs, produced dynamically, with <code>?ref=</code></td>
+</tr>
+</tbody></table>
+<p>Annotation code (islands, API client) exists only in the app build. The static build must not import it, so the public site cannot leak annotation data.</p>
+<h3 id="122-what-does-not-change">12.2 What does not change</h3>
+<ul>
+<li><code>render()</code> output, <code>data-sid</code> blocks, the source map and the <code>page.json</code> shape (section 5), URLs and piece ids (section 3).</li>
+<li>The chrome components of section 2.2, the light, dark and system themes (section 8), English chrome, <code>lang=&quot;fr&quot;</code> on the article.</li>
+<li>The article HTML is injected with <code>set:html</code> and never hydrated by React. Annotation islands attach to it through DOM ranges (<code>rangeToBlockOffsets</code>, <code>blockOffsetsToRange</code>), never by rendering the article again.</li>
+<li><strong>Highlights must not change the <code>textContent</code> of any annotatable block</strong>, because the source map counts it. Use the CSS Custom Highlight API where available, or wrappers that add no text. The block text itself is never edited.</li>
+</ul>
+<h3 id="123-routes-and-endpoints-app-mode">12.3 Routes and endpoints (app mode)</h3>
+<table>
+<thead>
+<tr>
+<th>URL</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/&lt;book&gt;/&lt;piece&gt;/?ref=&lt;sha&gt;</code></td>
+<td>Reading view with highlights and capture. <code>ref</code> is a default-branch commit SHA; default: the processed tip (annotation SPEC §5.5)</td>
+</tr>
+<tr>
+<td><code>/&lt;book&gt;/&lt;piece&gt;/page.json?ref=…</code>, <code>/&lt;book&gt;/glossary.json?ref=…</code>, <code>/&lt;book&gt;/categories.json?ref=…</code></td>
+<td>The endpoints of section 2.4, computed at <code>ref</code></td>
+</tr>
+<tr>
+<td><code>/triage</code></td>
+<td>Triage queue of the default branch (annotation SPEC §9.7). A <code>/triage?pr=N</code> view is a future option (annotation SPEC §10.8)</td>
+</tr>
+<tr>
+<td><code>/api/v1/*</code>, <code>/mcp</code></td>
+<td>Served by the same process; specified in annotation SPEC §3.4, §11.8 (the MCP server, the AI channel) and §14. There is no <code>/auth/*</code> (sign-in is Cloudflare Access, not a page of the app) and no webhook endpoint (the service polls GitHub, annotation SPEC §10.3)</td>
+</tr>
+<tr>
+<td><code>/assets/anchor.js</code>, <code>/assets/sourcemap.js</code></td>
+<td>Unchanged</td>
+</tr>
+</tbody></table>
+<p><strong>Identity and requests.</strong> The reader never handles credentials. Cloudflare Access authenticates before the request reaches the app, and the app validates the Access JWT (annotation SPEC §14.2); the islands show the identity from <code>GET /api/v1/whoami</code> and add the <code>X-Annot-Request</code> header to every state-changing request (annotation SPEC §14.1). The <code>/mcp</code> endpoint is not part of the reading view and uses no reader code except <code>render()</code> for <code>get_passage</code> in HTML format.</p>
+<p>At a <code>ref</code>, the site model is built from the tree at that ref: the service extracts it (<code>git archive</code>) into a cache directory and calls the existing loaders unchanged (annotation SPEC §5.5); the model is cached per (tree, reader version).</p>
+<h3 id="124-components-planned-built-on-shadcnui">12.4 Components (planned, built on shadcn/ui)</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>shadcn/ui parts</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AnnotationLayer</code></td>
+<td>none (island, <code>client:load</code>)</td>
+<td>Selection → <code>rangeToBlockOffsets</code> → <code>renderedRangeToSource</code> → anchor; highlights via <code>sourceRangeToRendered</code></td>
+</tr>
+<tr>
+<td><code>CaptureForm</code></td>
+<td>Popover or Sheet, Select, Textarea, ToggleGroup, Button</td>
+<td>Category from <code>categories.json</code> (deprecated hidden), action, severity, acceptance criterion (annotation SPEC §6)</td>
+</tr>
+<tr>
+<td><code>ThreadPanel</code></td>
+<td>Sheet, ScrollArea, Badge, Textarea, Button</td>
+<td>Thread of the annotation under the cursor, status, comment, resolve</td>
+</tr>
+<tr>
+<td><code>TriageQueue</code></td>
+<td>Sheet or Dialog, Badge, Button</td>
+<td>Keep, Modify, Resolve with the diff view (annotation SPEC §9.7); sends <code>expected_seq</code>. Competing candidates are listed when the match is ambiguous</td>
+</tr>
+<tr>
+<td><code>TriageBadge</code></td>
+<td>Badge, in <code>SiteHeader</code></td>
+<td>Count of annotations awaiting triage in the current context</td>
+</tr>
+<tr>
+<td><code>RefBanner</code></td>
+<td>Alert</td>
+<td>Shown when <code>ref</code> is not the default-branch tip: &quot;Viewing commit <sha>&quot;</td>
+</tr>
+</tbody></table>
+<p>All components follow the rules of this document: English chrome, book content in the book language, light and dark themes, accessible names in English.</p>
+<h3 id="125-cross-links">12.5 Cross-links</h3>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Annotation SPEC</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Code points, quote and position selectors, capture from the rendered view</td>
+<td>§5.1, §5.2</td>
+</tr>
+<tr>
+<td>Source text at a SHA, <code>base_sha</code></td>
+<td>§5.5</td>
+</tr>
+<tr>
+<td>Categories, per-book files, retiring</td>
+<td>§6.1</td>
+</tr>
+<tr>
+<td>Triage rules and queue UX</td>
+<td>§9.7</td>
+</tr>
+<tr>
+<td>Content-based hunk anchors, optional position hint</td>
+<td>§5.1, §9.3</td>
+</tr>
+<tr>
+<td>Endpoints and API of the service</td>
+<td>§3.4</td>
+</tr>
+<tr>
+<td>GitHub access (read-only deploy key), polling of the default branch, downtime catch-up; PR checks as a future option</td>
+<td>§10</td>
+</tr>
+<tr>
+<td>MCP server for Grok (verdicts and comments; the AI does not resolve)</td>
+<td>§11.8, §11.9</td>
+</tr>
+<tr>
+<td>Deployment (k3s on an OVH VPS, Flux, Cloudflare Tunnel, devcontainer)</td>
+<td>§13</td>
+</tr>
+<tr>
+<td>Authentication (Cloudflare Access, JWT validation, allowlist, authorization matrix)</td>
+<td>§14</td>
+</tr>
+<tr>
+<td>Export and archive</td>
+<td>§15</td>
+</tr>
+<tr>
+<td>How the service consumes this package</td>
+<td>§3.5, and section 14 of this document</td>
+</tr>
+</tbody></table>
+<h2 id="13-divergences-and-code-gaps-docs-ahead-of-code">13. Divergences and code gaps (docs ahead of code)</h2>
+<p>Sections 12 and this one were written for the architecture change recorded in the annotation SPEC (documentation only; no code was changed). The code at <code>73abfd0</code> still has:</p>
+<ol>
+<li><strong>Journal checks, obsolete.</strong> <code>checkAnnotationCategories</code> in <code>src/categories.ts</code> reads <code>&lt;book&gt;/.annotations/*.jsonl</code> and compares with <code>git show &lt;ref&gt;:&lt;path&gt;</code>; <code>src/cli/check.ts</code> accepts <code>--base</code> and <code>READER_BASE_REF</code>; <code>ci/reader.yml</code> computes the base ref, checks out with full history and passes <code>--base</code>. They belong to the superseded design and are to be removed; keep the file validation of section 4.6.</li>
+<li><strong>No app target</strong> (section 12): no SSR build, no <code>ref</code> handling, no dynamic endpoints, no identity display (<code>/api/v1/whoami</code>).</li>
+<li><strong>Loaders read a directory.</strong> <code>listBooks</code>, <code>loadBook</code>, <code>getCategories</code> and <code>buildSiteModel</code> take a root directory. The service works around it with <code>git archive</code>; a file-reader parameter (or <code>resolveCategories</code> on parsed YAML) would avoid the extraction.</li>
+<li><strong>No annotation components</strong> (section 12.4).</li>
+<li><strong><code>page.json</code> is a static file per page</strong>; the app must produce it per <code>ref</code>.</li>
+<li><strong>Raw HTML.</strong> Check that <code>render()</code> cannot emit raw HTML from Markdown, which matters once the app serves it behind a session, and define a Content-Security-Policy for the app.</li>
+<li><strong>The package is not published yet</strong> (section 14): <code>package.json</code> is private, named <code>@ai-generated-books/reader</code>, and lists the site&#39;s dependencies. Publishing needs a library-only export, a GitHub Packages release workflow, <code>loadBookCategories</code> on the public entry, and the semver policy below. The re-anchoring library, ULID generation and JSON Schema validation belong in this repository (<code>jrcligny/book-studio</code>), not in the reader package.</li>
+</ol>
+<h2 id="14-published-package-planned">14. Published package (planned)</h2>
+<p>The annotation module, the later translation module and the export add-ons, implemented in this repository (<code>jrcligny/book-studio</code>, annotation SPEC §3.5), must consume this reader as a <strong>versioned npm package</strong>, not as a git submodule, and must not parse book Markdown themselves. This section is the contract of that package. It is not published yet (section 13, item 7). <strong>Decision:</strong> the code moves to <code>packages/reader</code> in this repository and the package is published from here; until the move is done, it is published from <code>jrcligny/ai-generated-books</code>. The contract stays the same either way.</p>
+<h3 id="141-identity-and-release">14.1 Identity and release</h3>
+<ul>
+<li><strong>Name (to confirm):</strong> <code>@jrcligny/reader</code>. The current private <code>package.json</code> uses <code>@ai-generated-books/reader</code>; GitHub Packages scopes a package to the owner, so the published name should start with <code>@jrcligny/</code>. Confirm when the first release is cut.</li>
+<li><strong>Registry:</strong> GitHub Packages (<code>https://npm.pkg.github.com</code>), published from a release workflow in <code>ai-generated-books</code> on a tag such as <code>reader-v1.2.3</code>, for as long as the code lives there. The workflow is to be added once <code>tools/reader</code> is on the default branch (PR #22). After a move to <code>packages/reader</code>, the workflow lives in <code>book-studio</code> and the tag scheme can stay the same. Consumers authenticate to the registry with <code>read:packages</code> and pin the version in their lockfile.</li>
+<li><strong>What is published:</strong> the <strong>library</strong> only — <code>src/render.ts</code>, <code>src/sourcemap.ts</code>, <code>src/text.ts</code>, the loaders (<code>src/books.ts</code>, <code>src/glossary.ts</code>, <code>src/categories.ts</code>, <code>src/site/model.ts</code>), <code>src/types.ts</code>, and the client helper <code>client/anchor.js</code> (as a subpath export). The Astro site, shadcn/ui chrome, Pagefind and the CLI are not part of the package; they stay in <code>jrcligny/ai-generated-books</code> for GitHub Pages (the Pages site depends on the package). Export add-ons depend on the same library and keep their print CSS in <code>addons/</code>. The published artifact should be ESM with type declarations, for Node ≥ 22.18, without requiring the site&#39;s dependencies (Astro, React, Tailwind) at runtime for server-side <code>render()</code>.</li>
+<li><strong>Not a submodule.</strong> A submodule tracks a moving branch, has no useful semver and complicates CI. A versioned package is the contract each consumer can pin and upgrade deliberately.</li>
+</ul>
+<h3 id="142-semver">14.2 Semver</h3>
+<p>Until 1.0 (the package is <code>0.1.0</code> today), a minor may be breaking. 1.0 is cut when this contract is implemented (library-only publish, the exports below, journal checks removed from the public API). After 1.0:</p>
+<table>
+<thead>
+<tr>
+<th>Bump</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Major</strong></td>
+<td>Breaking change to <code>render()</code> (arguments or <code>RenderResult</code> shape), to <code>SourceMap.version</code> or to the run invariant of section 5.3, to <code>normalizeSource</code>, to an exported loader&#39;s signature, or removal of a listed export</td>
+</tr>
+<tr>
+<td><strong>Minor</strong></td>
+<td>New optional <code>RenderOptions</code>, new exports, new backward-compatible source-map fields (without bumping <code>SourceMap.version</code>), a file-reader form of the loaders (section 13, item 3)</td>
+</tr>
+<tr>
+<td><strong>Patch</strong></td>
+<td>Bug fixes that preserve observed behaviour</td>
+</tr>
+</tbody></table>
+<p>The service declares a range (<code>^1.0.0</code> after 1.0) and pins in the lockfile. A breaking change of the reader is adopted by a deliberate upgrade of the service in this repository.</p>
+<h3 id="143-render-api">14.3 `render()` API</h3>
+<pre class="source"><code class="language-ts">function render(markdown: string, opts?: RenderOptions): RenderResult</code></pre>
+<p><code>RenderOptions</code> (all optional): <code>path</code>, <code>glossary</code>, <code>glossaryHref</code>, <code>glossaryState</code>, <code>density</code>, <code>resolveLink</code>, <code>crossref</code>, <code>callouts</code>, <code>isGlossaryPage</code>.</p>
+<p><code>RenderResult</code>: <code>{ html, sourceMap, source, title, headings, anchors, glossaryLinks, definitions, crossrefs }</code>. <code>source</code> is the normalised Markdown (section 5.1) that positions refer to. <code>html</code> contains annotatable leaf blocks with <code>data-sid</code> (section 5.2). The function is pure: no disk access, runnable in Node and in the browser.</p>
+<p>Also exported: <code>buildMatchers</code>, <code>DEFAULT_CALLOUTS</code>.</p>
+<h3 id="144-source-map-format">14.4 Source map format</h3>
+<p>Normative description: section 5.3. Summary of the contract the service relies on:</p>
+<ul>
+<li><code>SourceMap.version</code> is <code>1</code>; <code>unit</code> is <code>&quot;utf16&quot;</code> (the annotation SPEC counts code points: use <code>renderedRangeToSource</code>, which also returns <code>startCp</code> / <code>endCp</code>).</li>
+<li>Each block has <code>sid</code>, <code>tag</code>, <code>start</code>, <code>end</code>, <code>length</code>, <code>runs</code> where a run is <code>[blockOffset, srcStart, len]</code>.</li>
+<li>Invariant: for every run <code>[o, s, l]</code>, <code>block.textContent.slice(o, o + l) === source.slice(s, s + l)</code>, and <code>block.textContent.length === length</code>.</li>
+<li>Conversions, exported: <code>renderedRangeToSource</code>, <code>sourceRangeToRendered</code>, <code>blockOffsetToSource</code>, <code>utf16ToCodePoint</code>, <code>codePointToUtf16</code>, <code>alignText</code>.</li>
+<li>Client helpers, exported as <code>@jrcligny/reader/anchor</code> (name to match the package): <code>rangeToBlockOffsets</code>, <code>blockOffsetsToRange</code>, <code>pointToBlockOffset</code>.</li>
+<li>A stored annotation is a <strong>content hunk</strong> (annotation SPEC §5.1). A highlight must locate the hunk in <code>source</code> and only then call <code>sourceRangeToRendered</code>. The optional <code>TextPositionSelector</code> is a hint, never enough on its own.</li>
+</ul>
+<h3 id="145-exported-loaders">14.5 Exported loaders</h3>
+<p>These are part of the contract, so the service can build a site model and a category list at a git SHA:</p>
+<table>
+<thead>
+<tr>
+<th>Export</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>normalizeSource</code></td>
+<td>LF then NFC (section 5.1)</td>
+</tr>
+<tr>
+<td><code>listBooks</code>, <code>loadBook</code>, <code>loadReaderConfig</code></td>
+<td><code>books.yml</code>, <code>book.yml</code>, <code>reader.yml</code></td>
+</tr>
+<tr>
+<td><code>loadGlossary</code>, <code>parseGlossaryMarkdown</code>, <code>enrichEntries</code></td>
+<td>Glossary</td>
+</tr>
+<tr>
+<td><code>getCategories</code>, <code>resolveCategories</code>, <code>loadBaseCategories</code>, <code>loadBookCategories</code>, <code>PROTECTED_CATEGORIES</code></td>
+<td>Category lists (section 4.5, 4.6). <code>loadBookCategories</code> is exported from <code>src/categories.ts</code> today but <strong>not</strong> from <code>src/index.ts</code>; adding it to the public entry is a prerequisite of 1.0</td>
+</tr>
+<tr>
+<td><code>buildSiteModel</code></td>
+<td>URLs, navigation, tooltips, rendered pieces</td>
+</tr>
+<tr>
+<td>Types from <code>src/types.ts</code></td>
+<td><code>Book</code>, <code>Chapter</code>, <code>Category</code>, <code>GlossaryEntry</code>, …</td>
+</tr>
+</tbody></table>
+<p>Today every loader takes a root directory. The service can call them on a <code>git archive</code> extract. A file-reader parameter (or <code>resolveCategories</code> on parsed YAML) is a planned additive change (section 13, item 3) and will be a minor bump.</p>
+<p><strong>Not in the contract</strong> (do not export from the published entry, or drop them): <code>checkAnnotationCategories</code>, <code>runChecks</code>, <code>compareBookWithReadme</code>, and the CLI. They belong to the books repository&#39;s CI, for as long as the reader code lives there. Annotation UI islands (section 12.4) are not part of the library package; they may be built in the service on top of this API.</p>
+<h3 id="146-event-schema">14.6 Event schema</h3>
+<p>The event JSON Schema is not part of this package. It lives in <a href="https://github.com/jrcligny/book-studio/blob/main/docs/annotations" rel="noopener noreferrer">`docs/annotations/`</a> of this repository (annotation SPEC §3.5).</p>
+<h2 id="15-export-add-ons">15. Export add-ons</h2>
+<p>This section is <strong>planned</strong>. The design, including the add-on interface, the migration of the existing PDF chain, and the split between cheat-sheet content and tooling, is in <a href="/book-studio/docs/exports/">`../exports/DESIGN.md`</a>. This section records only what the <em>reader</em> must do.</p>
+<p>Export add-ons (<code>addons/pdf</code>, <code>addons/cheatsheet</code>, and later others) live in <code>book-studio</code>. They take the shared render output — the same HTML, source map, glossary links, heading anchors and Mermaid diagrams as the site — plus the book configuration, and they produce artifacts (a whole-book PDF in the O&#39;Reilly 7 × 9.19 in format, A4 one-page cheat sheets, and so on). They must not introduce a second Markdown pipeline. The existing <code>tools/pdf</code> chain in <code>ai-generated-books</code> (<code>ML/pdf-du-livre</code>) uses pandoc; migrating it means keeping its print CSS and two-pass table of contents, and replacing pandoc with this package&#39;s <code>render()</code>.</p>
+<p><strong><code>exports</code> in <code>book.yml</code>.</strong> A book that wants artifacts declares them there (format in the exports DESIGN). The reader does not run the add-ons at Pages-build time. CI in <code>ai-generated-books</code> does, and publishes the files (a GitHub Release, or download links from Pages, or both).</p>
+<p><strong>Chrome.</strong> When <code>exports</code> is present, the book home and the chapter chrome expose the matching links, for example “Download PDF” and “Cheat sheet”. The <code>href</code> points at the published artifact for the current book (and, later, for the current language — an English PDF is a later, decoupled step, once translated files exist). A book with no <code>exports</code> key has no such links.</p>
+<p><strong>Priority.</strong> Repo-wide work is reader, then annotation MVP, then these add-ons, then translation (README, exports DESIGN §7). That order is decided: export add-ons do not start before the annotation MVP.</p>
+<p>Future add-ons (EPUB, print-friendly HTML, per-chapter PDF, slides) are ideas only; they are not specified here.</p>
+<h2 id="16-decisions-recorded-on-2026-12-07">16. Decisions recorded on 2026-12-07</h2>
+<ol>
+<li><p><strong>The reader code moves into <code>jrcligny/book-studio</code>, as <code>packages/reader</code>.</strong> This specification already lives here; the annotation module, the translation module and the export add-ons all depend on the package. Books, category files, hand-written cheat-sheet sources and the GitHub Pages site stay in <code>ai-generated-books</code>. The package name (<code>@jrcligny/reader</code>) and the contract in section 14 move with the code. Until the move is done, the implementation remains <code>tools/reader</code> on <code>feat/reader</code>.</p>
+</li>
+<li><p><strong>Export add-ons come after the annotation MVP</strong> (exports DESIGN §7). The existing <code>ML/pdf-du-livre</code> branch does not change that order.</p>
+</li>
+</ol>
+</article></div></main></div><script>
+      (function () {
+        var key = 'book-studio-theme';
+        var button = document.getElementById('theme-toggle');
+        var toggle = document.querySelector('.nav-toggle');
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function stored() { return localStorage.getItem(key); }
+        function apply(mode) {
+          var dark = mode === 'dark' || (mode !== 'light' && media.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (button) button.textContent = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+        }
+        apply(stored() || 'system');
+        if (button) {
+          button.addEventListener('click', function () {
+            var order = ['system', 'light', 'dark'];
+            var current = stored() || 'system';
+            var next = order[(order.indexOf(current) + 1) % order.length];
+            if (next === 'system') localStorage.removeItem(key);
+            else localStorage.setItem(key, next);
+            apply(next);
+          });
+        }
+        media.addEventListener('change', function () {
+          if (!stored()) apply('system');
+        });
+        function setNav(open) {
+          document.body.classList.toggle('nav-open', open);
+          if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        document.querySelectorAll('[data-close-nav], #sidebar a').forEach(function (node) {
+          node.addEventListener('click', function () { setNav(false); });
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+      })();
+    </script></body></html>

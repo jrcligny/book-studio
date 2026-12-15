@@ -1,0 +1,639 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sample export · book-studio</title><meta name="description" content="Behavioral specifications for book-studio, generated from the OpenSpec files in the repository."><link rel="icon" href="/book-studio/favicon.svg" type="image/svg+xml"><script>
+      (function () {
+        var stored = localStorage.getItem('book-studio-theme');
+        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = stored === 'dark' || (stored !== 'light' && systemDark);
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script><link rel="stylesheet" href="/book-studio/_astro/Base.YOneSenk.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Contents</button><a class="brand" href="/book-studio/">book<span>-studio</span></a><span class="spacer"></span><button class="theme" type="button" id="theme-toggle">Theme</button><a href="https://github.com/jrcligny/book-studio">GitHub</a></header><div class="backdrop" data-close-nav></div><div class="shell"><nav id="sidebar" class="nav" aria-label="Specifications"><p>Specs</p><a href="/book-studio/">Overview</a><a href="/book-studio/specs/reader/"><span>Reader</span><span class="muted">10</span></a><a href="/book-studio/specs/annotations/"><span>Annotations</span><span class="muted">21</span></a><a href="/book-studio/specs/anchoring/"><span>Anchoring</span><span class="muted">9</span></a><a href="/book-studio/specs/reconcile/"><span>Reconcile</span><span class="muted">9</span></a><a href="/book-studio/specs/mcp/"><span>MCP</span><span class="muted">6</span></a><a href="/book-studio/specs/exports/"><span>Exports</span><span class="muted">8</span></a><a href="/book-studio/specs/translation/"><span>Translation</span><span class="muted">11</span></a><p>Design docs</p><a href="/book-studio/docs/annotations/">Annotation specification</a><a href="/book-studio/docs/reader/">Reader specification</a><a href="/book-studio/docs/translation/">Translation design</a><a href="/book-studio/docs/exports/">Exports design</a><a href="/book-studio/docs/schema/">Event schema</a><a href="/book-studio/docs/example/" aria-current="page">Sample export</a></nav><main id="content" class="main"><div class="wrap"><p class="status">Rendered from docs/annotations/example.jsonl</p><h1>Sample export</h1><p><a href="https://github.com/jrcligny/book-studio/blob/main/docs/annotations/example.jsonl">View source on GitHub</a></p><article class="prose"><p class="lede">19 export lines, in <code>seq</code> order. Each line is one annotation event and validates against the event schema.</p><details class="event">
+<summary><span class="seq">1</span> <code>created</code> <span class="muted">category style · human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;action&quot;: &quot;replace&quot;,
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQFJ001R1YRX2TGHGGZ45J&quot;,
+  &quot;base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;body&quot;: &quot;Accord : « variables » est féminin.&quot;,
+  &quot;category&quot;: &quot;style&quot;,
+  &quot;event_id&quot;: &quot;01M8NQFJ001R1YRX2TGHGGZ45J&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T08:00:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;scope&quot;: &quot;passage&quot;,
+  &quot;seq&quot;: 1,
+  &quot;severity&quot;: &quot;minor&quot;,
+  &quot;suggested_text&quot;: &quot;aucune des deux ne se lit plus seule&quot;,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La somme pondérée&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 2373,
+        &quot;start&quot;: 2339,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;aucun des deux ne se lit plus seul&quot;,
+        &quot;prefix&quot;: &quot;se partagent le coefficient, et &quot;,
+        &quot;suffix&quot;: &quot;.\n\n&gt; **Note**\n&gt;\n&gt; Le chapeau sur&quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T08:00:00Z&quot;,
+  &quot;type&quot;: &quot;created&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">2</span> <code>created</code> <span class="muted">category clarify · human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;acceptance_criteria&quot;: &quot;Un lecteur qui n&#39;a jamais inversé de matrice comprend pourquoi l&#39;inverse apparaît, sans nouvelle notation.&quot;,
+  &quot;action&quot;: &quot;rewrite&quot;,
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;body&quot;: &quot;Métaphore opaque : « défaire un résumé » n&#39;explique pas ce que fait l&#39;inverse ici.&quot;,
+  &quot;category&quot;: &quot;clarify&quot;,
+  &quot;event_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T08:04:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;scope&quot;: &quot;passage&quot;,
+  &quot;seq&quot;: 2,
+  &quot;severity&quot;: &quot;major&quot;,
+  &quot;style_rule&quot;: &quot;fondamentaux-machine-learning/STYLE.md#voix&quot;,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La forme close&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 4958,
+        &quot;start&quot;: 4931,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;L&#39;inverse défait ce résumé.&quot;,
+        &quot;prefix&quot;: &quot;les variables varient ensemble. &quot;,
+        &quot;suffix&quot;: &quot; Multiplier par Xᵀ y ramène les &quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T08:04:00Z&quot;,
+  &quot;type&quot;: &quot;created&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">3</span> <code>created</code> <span class="muted">category example · human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;acceptance_criteria&quot;: &quot;Le lecteur vérifie sur les cinq points que la droite passe par (3 ; 6,92).&quot;,
+  &quot;action&quot;: &quot;add_example&quot;,
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NR1VY01FSPMVF9E0YATGDA&quot;,
+  &quot;base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;body&quot;: &quot;Le passage par le point moyen est affirmé, jamais montré. Une figure ou une vérification numérique sur les cinq points aiderait.&quot;,
+  &quot;category&quot;: &quot;example&quot;,
+  &quot;event_id&quot;: &quot;01M8NR1VY01FSPMVF9E0YATGDA&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T08:10:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;scope&quot;: &quot;section&quot;,
+  &quot;seq&quot;: 3,
+  &quot;severity&quot;: &quot;minor&quot;,
+  &quot;target&quot;: {
+    &quot;heading_path&quot;: [
+      &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+      &quot;La forme close&quot;
+    ],
+    &quot;kind&quot;: &quot;section&quot;,
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T08:10:00Z&quot;,
+  &quot;type&quot;: &quot;created&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">4</span> <code>created</code> <span class="muted">category style · human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;action&quot;: &quot;rewrite&quot;,
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NR5H40BRGVB1CTX3JN5W4F&quot;,
+  &quot;base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;body&quot;: &quot;La phrase est juste, mais elle ferait mieux d&#39;être reliée au calcul à une variable qui précède l&#39;encadré.&quot;,
+  &quot;category&quot;: &quot;style&quot;,
+  &quot;event_id&quot;: &quot;01M8NR5H40BRGVB1CTX3JN5W4F&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T08:12:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;scope&quot;: &quot;passage&quot;,
+  &quot;seq&quot;: 4,
+  &quot;severity&quot;: &quot;nit&quot;,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La forme close&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 5165,
+        &quot;start&quot;: 5097,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;Vous pouvez construire les modèles de ce livre sans jamais l&#39;écrire.&quot;,
+        &quot;prefix&quot;: &quot;ble, écrite pour un ordinateur. &quot;,
+        &quot;suffix&quot;: &quot;\n\n## Le même ajustement avec sci&quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T08:12:00Z&quot;,
+  &quot;type&quot;: &quot;created&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">5</span> <code>status_changed</code> <span class="muted">ai:annot-rewrite</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annot-rewrite&quot;,
+    &quot;kind&quot;: &quot;ai&quot;,
+    &quot;model&quot;: &quot;example-writer-model-2026-10&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQFJ001R1YRX2TGHGGZ45J&quot;,
+  &quot;batch_id&quot;: &quot;01M8NTXDM09ES4XZ4P86QWBQPH&quot;,
+  &quot;event_id&quot;: &quot;01M8NTXDM0G6R85R98WZ3VMSTQ&quot;,
+  &quot;from&quot;: &quot;open&quot;,
+  &quot;on_behalf_of&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;recorded_at&quot;: &quot;2026-11-30T09:00:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 5,
+  &quot;to&quot;: &quot;in_progress&quot;,
+  &quot;ts&quot;: &quot;2026-11-30T09:00:00Z&quot;,
+  &quot;type&quot;: &quot;status_changed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">6</span> <code>status_changed</code> <span class="muted">ai:annot-rewrite</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annot-rewrite&quot;,
+    &quot;kind&quot;: &quot;ai&quot;,
+    &quot;model&quot;: &quot;example-writer-model-2026-10&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;batch_id&quot;: &quot;01M8NTXDM09ES4XZ4P86QWBQPH&quot;,
+  &quot;event_id&quot;: &quot;01M8NTXDM0S18S7QMRGKW1QBFJ&quot;,
+  &quot;from&quot;: &quot;open&quot;,
+  &quot;on_behalf_of&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;recorded_at&quot;: &quot;2026-11-30T09:00:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 6,
+  &quot;to&quot;: &quot;in_progress&quot;,
+  &quot;ts&quot;: &quot;2026-11-30T09:00:00Z&quot;,
+  &quot;type&quot;: &quot;status_changed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">7</span> <code>commented</code> <span class="muted">verdict addressed · ai:annot-rewrite</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annot-rewrite&quot;,
+    &quot;kind&quot;: &quot;ai&quot;,
+    &quot;model&quot;: &quot;example-writer-model-2026-10&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQFJ001R1YRX2TGHGGZ45J&quot;,
+  &quot;batch_id&quot;: &quot;01M8NTXDM09ES4XZ4P86QWBQPH&quot;,
+  &quot;body&quot;: &quot;Accord corrigé, suggestion reprise telle quelle.&quot;,
+  &quot;commit_sha&quot;: &quot;404006939a5529d0244b8a9ed36d89a9e17bd3b6&quot;,
+  &quot;event_id&quot;: &quot;01M8NV12T09G7JHWTADC7MQTGE&quot;,
+  &quot;on_behalf_of&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;recorded_at&quot;: &quot;2026-11-30T09:02:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 7,
+  &quot;ts&quot;: &quot;2026-11-30T09:02:00Z&quot;,
+  &quot;type&quot;: &quot;commented&quot;,
+  &quot;verdict&quot;: &quot;addressed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">8</span> <code>commented</code> <span class="muted">verdict addressed · ai:annot-rewrite</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annot-rewrite&quot;,
+    &quot;kind&quot;: &quot;ai&quot;,
+    &quot;model&quot;: &quot;example-writer-model-2026-10&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;batch_id&quot;: &quot;01M8NTXDM09ES4XZ4P86QWBQPH&quot;,
+  &quot;body&quot;: &quot;Remplacé par une phrase qui dit ce que l&#39;inverse permet : isoler le vecteur des coefficients, comme une division.&quot;,
+  &quot;commit_sha&quot;: &quot;404006939a5529d0244b8a9ed36d89a9e17bd3b6&quot;,
+  &quot;event_id&quot;: &quot;01M8NV12T0QT5MJWTRJSMAK3FC&quot;,
+  &quot;on_behalf_of&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;recorded_at&quot;: &quot;2026-11-30T09:02:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 8,
+  &quot;ts&quot;: &quot;2026-11-30T09:02:00Z&quot;,
+  &quot;type&quot;: &quot;commented&quot;,
+  &quot;verdict&quot;: &quot;addressed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">9</span> <code>commented</code> <span class="muted">verdict partially_addressed · ai:annot-judge</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annot-judge&quot;,
+    &quot;kind&quot;: &quot;ai&quot;,
+    &quot;model&quot;: &quot;example-judge-model-2026-09&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;batch_id&quot;: &quot;01M8NTXDM09ES4XZ4P86QWBQPH&quot;,
+  &quot;body&quot;: &quot;La comparaison avec la division aide, mais la phrase suivante (« ramène les cibles dans le même espace ») reste opaque et le critère d&#39;acceptation n&#39;est que partiellement rempli.&quot;,
+  &quot;commit_sha&quot;: &quot;404006939a5529d0244b8a9ed36d89a9e17bd3b6&quot;,
+  &quot;event_id&quot;: &quot;01M8NV6JK0NT2NW64JQQ4AN57T&quot;,
+  &quot;on_behalf_of&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;recorded_at&quot;: &quot;2026-11-30T09:05:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 9,
+  &quot;ts&quot;: &quot;2026-11-30T09:05:00Z&quot;,
+  &quot;type&quot;: &quot;commented&quot;,
+  &quot;verdict&quot;: &quot;partially_addressed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">10</span> <code>commented</code> <span class="muted">human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;body&quot;: &quot;D&#39;accord avec le juge : je garde ouvert et j&#39;élargis à la phrase suivante.&quot;,
+  &quot;event_id&quot;: &quot;01M8NYB980HJ30H69MM3SCCJWG&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:00:00Z&quot;,
+  &quot;reply_to&quot;: &quot;01M8NV6JK0NT2NW64JQQ4AN57T&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 10,
+  &quot;ts&quot;: &quot;2026-11-30T10:00:00Z&quot;,
+  &quot;type&quot;: &quot;commented&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">11</span> <code>status_changed</code> <span class="muted">human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;event_id&quot;: &quot;01M8NYD3V0TDGVA97TPHQ75C0H&quot;,
+  &quot;from&quot;: &quot;in_progress&quot;,
+  &quot;reason&quot;: &quot;Réécriture partielle, voir l&#39;avis du juge.&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:01:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 11,
+  &quot;to&quot;: &quot;open&quot;,
+  &quot;ts&quot;: &quot;2026-11-30T10:01:00Z&quot;,
+  &quot;type&quot;: &quot;status_changed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">12</span> <code>reanchored</code> <span class="muted">service:annotation-service</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annotation-service&quot;,
+    &quot;kind&quot;: &quot;service&quot;
+  },
+  &quot;anchor_state&quot;: &quot;drifted&quot;,
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;base_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;event_id&quot;: &quot;01M8P027203V60XQWHBSZJ75BZ&quot;,
+  &quot;method&quot;: &quot;fuzzy&quot;,
+  &quot;needs_triage&quot;: false,
+  &quot;previous_base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:30:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;score&quot;: 0.78,
+  &quot;seq&quot;: 12,
+  &quot;surrounding&quot;: &quot;changed&quot;,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La forme close&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 4999,
+        &quot;start&quot;: 4933,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;L&#39;inverse joue le rôle d&#39;une division : il isole les coefficients.&quot;,
+        &quot;prefix&quot;: &quot;les variables varient ensemble. &quot;,
+        &quot;suffix&quot;: &quot; Multiplier par Xᵀ y ramène les &quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;triage_skip&quot;: &quot;ai_batch&quot;,
+  &quot;ts&quot;: &quot;2026-11-30T10:30:00Z&quot;,
+  &quot;type&quot;: &quot;reanchored&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">13</span> <code>reanchored</code> <span class="muted">service:annotation-service</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annotation-service&quot;,
+    &quot;kind&quot;: &quot;service&quot;
+  },
+  &quot;anchor_state&quot;: &quot;exact&quot;,
+  &quot;annotation_id&quot;: &quot;01M8NR1VY01FSPMVF9E0YATGDA&quot;,
+  &quot;base_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;event_id&quot;: &quot;01M8P02720Y88DSST363NXJDM8&quot;,
+  &quot;method&quot;: &quot;exact&quot;,
+  &quot;needs_triage&quot;: false,
+  &quot;previous_base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:30:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;score&quot;: 1,
+  &quot;seq&quot;: 13,
+  &quot;surrounding&quot;: &quot;changed&quot;,
+  &quot;target&quot;: {
+    &quot;heading_path&quot;: [
+      &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+      &quot;La forme close&quot;
+    ],
+    &quot;kind&quot;: &quot;section&quot;,
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T10:30:00Z&quot;,
+  &quot;type&quot;: &quot;reanchored&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">14</span> <code>reanchored</code> <span class="muted">service:annotation-service</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annotation-service&quot;,
+    &quot;kind&quot;: &quot;service&quot;
+  },
+  &quot;anchor_state&quot;: &quot;exact&quot;,
+  &quot;annotation_id&quot;: &quot;01M8NR5H40BRGVB1CTX3JN5W4F&quot;,
+  &quot;base_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;event_id&quot;: &quot;01M8P02720WR0PNYCK4YPC58PQ&quot;,
+  &quot;method&quot;: &quot;exact&quot;,
+  &quot;needs_triage&quot;: true,
+  &quot;previous_base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:30:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;score&quot;: 1,
+  &quot;seq&quot;: 14,
+  &quot;surrounding&quot;: &quot;changed&quot;,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La forme close&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 5206,
+        &quot;start&quot;: 5138,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;Vous pouvez construire les modèles de ce livre sans jamais l&#39;écrire.&quot;,
+        &quot;prefix&quot;: &quot;ble, écrite pour un ordinateur. &quot;,
+        &quot;suffix&quot;: &quot;\n\n## Le même ajustement avec sci&quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T10:30:00Z&quot;,
+  &quot;type&quot;: &quot;reanchored&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">15</span> <code>triaged</code> <span class="muted">decision keep · human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NR5H40BRGVB1CTX3JN5W4F&quot;,
+  &quot;base_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;decision&quot;: &quot;keep&quot;,
+  &quot;event_id&quot;: &quot;01M8NZFX40D9NF5VB6ZZECK4WP&quot;,
+  &quot;note&quot;: &quot;La remarque reste valable : l&#39;encadré a changé, mais cette phrase n&#39;est toujours pas reliée au calcul à une variable.&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:50:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 15,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La forme close&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 5206,
+        &quot;start&quot;: 5138,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;Vous pouvez construire les modèles de ce livre sans jamais l&#39;écrire.&quot;,
+        &quot;prefix&quot;: &quot;ble, écrite pour un ordinateur. &quot;,
+        &quot;suffix&quot;: &quot;\n\n## Le même ajustement avec sci&quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T10:50:00Z&quot;,
+  &quot;type&quot;: &quot;triaged&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">16</span> <code>commented</code> <span class="muted">verdict addressed · ai:annot-rewrite</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;annot-rewrite&quot;,
+    &quot;kind&quot;: &quot;ai&quot;,
+    &quot;model&quot;: &quot;example-writer-model-2026-10&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQFJ001R1YRX2TGHGGZ45J&quot;,
+  &quot;batch_id&quot;: &quot;01M8NTXDM09ES4XZ4P86QWBQPH&quot;,
+  &quot;body&quot;: &quot;Le squash de la pull request 12 contient la correction. SHA proposé : le commit de fusion.&quot;,
+  &quot;event_id&quot;: &quot;01M8NYCZ00AD2N684YC1RW9G9X&quot;,
+  &quot;on_behalf_of&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;pr&quot;: 12,
+  &quot;pr_url&quot;: &quot;https://github.com/jrcligny/ai-generated-books/pull/12&quot;,
+  &quot;proposed_resolved_in_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:50:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 16,
+  &quot;ts&quot;: &quot;2026-11-30T10:50:00Z&quot;,
+  &quot;type&quot;: &quot;commented&quot;,
+  &quot;verdict&quot;: &quot;addressed&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">17</span> <code>resolved</code> <span class="muted">human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NQFJ001R1YRX2TGHGGZ45J&quot;,
+  &quot;event_id&quot;: &quot;01M8NYD3V0AD2N684YC1RW9G9Y&quot;,
+  &quot;pr&quot;: 12,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:51:00Z&quot;,
+  &quot;resolution_type&quot;: &quot;fixed&quot;,
+  &quot;resolved_in_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 17,
+  &quot;ts&quot;: &quot;2026-11-30T10:51:00Z&quot;,
+  &quot;type&quot;: &quot;resolved&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">18</span> <code>reanchored</code> <span class="muted">human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;anchor_state&quot;: &quot;exact&quot;,
+  &quot;annotation_id&quot;: &quot;01M8NQPWC00NVWA5KBQEBR3J98&quot;,
+  &quot;base_sha&quot;: &quot;10da471994216f0ffa89b73467d5657e45107d7f&quot;,
+  &quot;event_id&quot;: &quot;01M8P0XNZ0HDMEG0MAR54ES5H5&quot;,
+  &quot;method&quot;: &quot;manual&quot;,
+  &quot;needs_triage&quot;: false,
+  &quot;previous_base_sha&quot;: &quot;60457cabe3e6b649b23150d884fc2c48cd1e534e&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:45:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;score&quot;: 1,
+  &quot;seq&quot;: 18,
+  &quot;surrounding&quot;: &quot;changed&quot;,
+  &quot;target&quot;: {
+    &quot;kind&quot;: &quot;passage&quot;,
+    &quot;selector&quot;: {
+      &quot;heading_path&quot;: [
+        &quot;Chapitre 2. La régression linéaire : une somme pondérée&quot;,
+        &quot;La forme close&quot;
+      ],
+      &quot;position&quot;: {
+        &quot;end&quot;: 4999,
+        &quot;start&quot;: 4933,
+        &quot;type&quot;: &quot;TextPositionSelector&quot;
+      },
+      &quot;quote&quot;: {
+        &quot;exact&quot;: &quot;L&#39;inverse joue le rôle d&#39;une division : il isole les coefficients.&quot;,
+        &quot;prefix&quot;: &quot;les variables varient ensemble. &quot;,
+        &quot;suffix&quot;: &quot; Multiplier par Xᵀ y ramène les &quot;,
+        &quot;type&quot;: &quot;TextQuoteSelector&quot;
+      }
+    },
+    &quot;source&quot;: &quot;fondamentaux-machine-learning/03-ch02.md&quot;
+  },
+  &quot;ts&quot;: &quot;2026-11-30T10:45:00Z&quot;,
+  &quot;type&quot;: &quot;reanchored&quot;
+}</code></pre>
+</details>
+<details class="event">
+<summary><span class="seq">19</span> <code>recategorized</code> <span class="muted">human:jrcligny</span></summary>
+<pre class="source"><code>{
+  &quot;actor&quot;: {
+    &quot;id&quot;: &quot;jrcligny&quot;,
+    &quot;kind&quot;: &quot;human&quot;
+  },
+  &quot;annotation_id&quot;: &quot;01M8NR5H40BRGVB1CTX3JN5W4F&quot;,
+  &quot;event_id&quot;: &quot;01M8NQRCT00000000000000001&quot;,
+  &quot;from&quot;: &quot;style&quot;,
+  &quot;note&quot;: &quot;The agreement problem is the same issue as the surrounding paragraph; it belongs with consistency, not style.&quot;,
+  &quot;recorded_at&quot;: &quot;2026-11-30T10:55:00Z&quot;,
+  &quot;schema_version&quot;: &quot;1.0&quot;,
+  &quot;seq&quot;: 19,
+  &quot;to&quot;: &quot;consistency&quot;,
+  &quot;ts&quot;: &quot;2026-11-30T10:55:00Z&quot;,
+  &quot;type&quot;: &quot;recategorized&quot;
+}</code></pre>
+</details></article></div></main></div><script>
+      (function () {
+        var key = 'book-studio-theme';
+        var button = document.getElementById('theme-toggle');
+        var toggle = document.querySelector('.nav-toggle');
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function stored() { return localStorage.getItem(key); }
+        function apply(mode) {
+          var dark = mode === 'dark' || (mode !== 'light' && media.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (button) button.textContent = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+        }
+        apply(stored() || 'system');
+        if (button) {
+          button.addEventListener('click', function () {
+            var order = ['system', 'light', 'dark'];
+            var current = stored() || 'system';
+            var next = order[(order.indexOf(current) + 1) % order.length];
+            if (next === 'system') localStorage.removeItem(key);
+            else localStorage.setItem(key, next);
+            apply(next);
+          });
+        }
+        media.addEventListener('change', function () {
+          if (!stored()) apply('system');
+        });
+        function setNav(open) {
+          document.body.classList.toggle('nav-open', open);
+          if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        document.querySelectorAll('[data-close-nav], #sidebar a').forEach(function (node) {
+          node.addEventListener('click', function () { setNav(false); });
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+      })();
+    </script></body></html>

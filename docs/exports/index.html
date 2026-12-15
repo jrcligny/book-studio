@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Exports design · book-studio</title><meta name="description" content="Behavioral specifications for book-studio, generated from the OpenSpec files in the repository."><link rel="icon" href="/book-studio/favicon.svg" type="image/svg+xml"><script>
+      (function () {
+        var stored = localStorage.getItem('book-studio-theme');
+        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = stored === 'dark' || (stored !== 'light' && systemDark);
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script><link rel="stylesheet" href="/book-studio/_astro/Base.YOneSenk.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Contents</button><a class="brand" href="/book-studio/">book<span>-studio</span></a><span class="spacer"></span><button class="theme" type="button" id="theme-toggle">Theme</button><a href="https://github.com/jrcligny/book-studio">GitHub</a></header><div class="backdrop" data-close-nav></div><div class="shell"><nav id="sidebar" class="nav" aria-label="Specifications"><p>Specs</p><a href="/book-studio/">Overview</a><a href="/book-studio/specs/reader/"><span>Reader</span><span class="muted">10</span></a><a href="/book-studio/specs/annotations/"><span>Annotations</span><span class="muted">21</span></a><a href="/book-studio/specs/anchoring/"><span>Anchoring</span><span class="muted">9</span></a><a href="/book-studio/specs/reconcile/"><span>Reconcile</span><span class="muted">9</span></a><a href="/book-studio/specs/mcp/"><span>MCP</span><span class="muted">6</span></a><a href="/book-studio/specs/exports/"><span>Exports</span><span class="muted">8</span></a><a href="/book-studio/specs/translation/"><span>Translation</span><span class="muted">11</span></a><p>Design docs</p><a href="/book-studio/docs/annotations/">Annotation specification</a><a href="/book-studio/docs/reader/">Reader specification</a><a href="/book-studio/docs/translation/">Translation design</a><a href="/book-studio/docs/exports/" aria-current="page">Exports design</a><a href="/book-studio/docs/schema/">Event schema</a><a href="/book-studio/docs/example/">Sample export</a></nav><main id="content" class="main"><div class="wrap"><p class="status">Rendered from docs/exports/DESIGN.md</p><h1>Exports design</h1><p><a href="https://github.com/jrcligny/book-studio/blob/main/docs/exports/DESIGN.md">View source on GitHub</a></p><article class="prose"><h1 id="export-add-ons-design">Export add-ons: design</h1>
+<p>Behavioral requirements are in <a href="/book-studio/specs/exports/">openspec/specs/exports</a>. This document remains the design of the PDF and cheat-sheet add-ons.</p>
+<p>Status: <strong>proposal</strong>, for discussion. Nothing here is implemented in <code>book-studio</code>. This document places book <strong>PDF</strong> and <strong>cheat sheet</strong> generation in the studio as independent add-ons, and records how two unmerged chains in <code>jrcligny/ai-generated-books</code> would move here. It agrees with the <a href="https://github.com/jrcligny/book-studio/blob/main/README.md" rel="noopener noreferrer">README</a>, the <a href="/book-studio/docs/reader/">reader SPEC</a> and the module rules of the <a href="/book-studio/docs/annotations/">annotation SPEC</a> §3.5–3.6 and the <a href="/book-studio/docs/translation/">translation DESIGN</a>.</p>
+<p>Facts about the existing chains come from <code>origin/ML/pdf-du-livre</code> and <code>origin/ML/chapter-cheatsheets</code> (commit <code>ca94f3a</code>), read on 2026-12-06. Those branches were not merged; this document does not change them.</p>
+<h2 id="1-goal">1. Goal</h2>
+<p>Produce downloadable artifacts of a book (a print PDF, A4 revision sheets, and later perhaps others) <strong>from the shared reader</strong>, not from a second Markdown pipeline. The add-ons live in <code>jrcligny/book-studio</code>. Book content stays in <code>jrcligny/ai-generated-books</code>.</p>
+<h2 id="2-layer-and-interface">2. Layer and interface</h2>
+<p>Add-ons sit in <code>addons/</code> (see the repository layout in the README). Each add-on is independent: it does not import <code>modules/annotation</code> or <code>modules/translation</code>, and another add-on does not import it.</p>
+<p>Common interface, in outline:</p>
+<pre class="source"><code class="language-ts">type ExportInput = {
+  book: Book               // from packages/reader loaders (book.yml, books.yml)
+  config: unknown          // the add-on&#39;s entry under book.yml `exports:`
+  render: typeof render    // packages/reader: HTML, source map, glossary, anchors, Mermaid
+  files: (path: string) =&gt; string   // Markdown (and cheat-sheet sources) at a git SHA or working tree
+}
+
+type Artifact = { path: string; bytes: Uint8Array; mediaType: string }
+
+type ExportAddon = {
+  id: &quot;pdf&quot; | &quot;cheatsheet&quot; | string
+  build(input: ExportInput): Promise&lt;Artifact[]&gt;
+}</code></pre>
+<p>Input is the <strong>reader&#39;s render output and the book configuration</strong>. Output is artifacts (PDF files, a collected PDF, perhaps a preview PNG). An add-on may add print CSS, a second Puppeteer pass, pagination or a page-limit check; it must not parse Markdown with pandoc, markdown-it, or any other private pipeline.</p>
+<p>Registration is in the book configuration, next to the book (reader SPEC §4.2):</p>
+<pre class="source"><code class="language-yaml"># &lt;book&gt;/book.yml (or, for site-wide defaults, books.yml)
+exports:
+  pdf:
+    enabled: true
+    format: oreilly-7x9          # 7 × 9.19 in, 9.5 pt text, 8 pt code; see section 3
+  cheatsheet:
+    enabled: true
+    sources: cheatsheets/        # hand-written Markdown, in the books repository</code></pre>
+<p>A book with no <code>exports:</code> key publishes no artifacts.</p>
+<h2 id="3-the-existing-pdf-chain-and-what-it-must-adopt">3. The existing PDF chain, and what it must adopt</h2>
+<p>On <code>ML/pdf-du-livre</code>, <code>tools/pdf/</code> already produces a whole-book PDF for <em>De l&#39;assistant à l&#39;agent</em>: <code>build.py</code> (assemble, two-pass table of contents), <code>style.css</code> (O&#39;Reilly-inspired <strong>7 × 9.19 in</strong>, body 9.5 pt, code 8 pt, listings aimed at 81 characters), <code>calib.js</code> (Mermaid scaled to the text width and at most 3.6 in tall; captions kept with their figure), <code>print.js</code> (Puppeteer, page numbers, bookmarks, tagged PDF). The pipeline is <strong>pandoc (Markdown → HTML) → headless Chromium → PDF</strong>. The chapter order is taken from <code>README.md</code> links of the form <code>- [Title](NN-file.md)</code>, with a hard-coded file count and title. <code>fondamentaux-machine-learning/PLAN.md</code> (lines 25–32 on <code>feat/reader</code>) states that the machine-learning book is written for this print format, so that a future PDF build does not have to invent a new layout.</p>
+<p><strong>The print format is kept:</strong> 7 × 9.19 in, 9.5 / 8 pt, 81-character listings, the two-pass table of contents, bookmarks, and the caption-and-Mermaid page-breaking rules.</p>
+<p><strong>What must change when the add-on moves here:</strong></p>
+<ul>
+<li>Replace pandoc with <code>packages/reader</code> (<code>render()</code>, the site model, <code>book.yml</code> / <code>books.yml</code> for the piece order, titles and language). Glossary links, heading anchors, cross-references, callouts and Mermaid then match the site, instead of a second typography.</li>
+<li>Read configuration from <code>exports.pdf</code> and <code>book.yml</code>, not from a README regex or a hard-coded file count.</li>
+<li>Point Mermaid calibration at the reader&#39;s already-rendered diagrams (or at the same Mermaid version the reader uses), rather than injecting a private <code>mermaid.min.js</code> into a pandoc HTML page.</li>
+<li>Take the title and subtitle from the book catalog, including an English title once <code>i18n.en</code> exists (section 6).</li>
+<li>Live in <code>addons/pdf/</code>; the CSS and the Puppeteer printer move with it. The books repository keeps no copy of the toolchain.</li>
+</ul>
+<p>Migrating this branch is real work (a new HTML contract, a new source of structure, a Mermaid hand-off). It is not a one-day lift, which is why these add-ons come <strong>after</strong> the annotation MVP (section 7).</p>
+<h2 id="4-cheat-sheets-content-versus-tooling">4. Cheat sheets: content versus tooling</h2>
+<p>On <code>ML/chapter-cheatsheets</code> (<code>ca94f3a</code>), each chapter of <em>De l&#39;assistant à l&#39;agent</em> has a <strong>hand-written</strong> Markdown source (<code>cheatsheets/src/chNN.md</code>) with YAML front matter (<code>numero</code>, <code>titre</code>, <code>partie</code>, <code>source</code>). These are not generated from the chapter. <code>build.py</code> turns them into one A4 page each (three columns, 7 pt, coloured boxes for “À retenir”, “Pièges”, “Critères”), checks that the PDF is a single A4 page with no type smaller than 7 pt, and builds a collected <code>fiches-de-revision.pdf</code>. The chain is <strong>markdown-it-py → HTML + <code>template/style.css</code> → headless Edge or Chrome</strong>. Generated PDFs are committed on that branch.</p>
+<p><strong>Content stays in the books repository</strong>, next to the book, for example <code>&lt;book&gt;/cheatsheets/ch01.md</code>. A cheat sheet is editorial work, reviewed in a pull request like a chapter. <strong>The builder and the A4 template move to <code>addons/cheatsheet/</code>.</strong> Generated PDFs are <strong>artifacts</strong>, not source: CI produces them; they are not committed.</p>
+<p>The builder must call the shared reader on each cheat-sheet Markdown file (so code, tables and any Mermaid match the site), then apply the A4 template and the one-page check. The typographic rules of the current script (non-breaking spaces, a fixed 7 pt) stay in the add-on.</p>
+<h2 id="5-ci-distribution-and-the-reader">5. CI, distribution and the reader</h2>
+<p>A workflow in <strong><code>ai-generated-books</code></strong> (not designed in detail here) runs the enabled add-ons on the default branch, or on a release tag, using the published <code>packages/reader</code> and the add-on packages from <code>book-studio</code>. Artifacts go to a <strong>GitHub Release</strong> and, optionally, to a stable path on GitHub Pages (for example <code>&lt;base&gt;/&lt;book-id&gt;/downloads/</code>).</p>
+<p>The reader shows <strong>Download PDF</strong> and <strong>Cheat sheet</strong> links when <code>exports:</code> is enabled and the artifact exists (reader SPEC §2.2). Missing artifacts are omitted, not shown as broken links. The links are part of the site chrome (English), not of the book text.</p>
+<h2 id="6-translation-later-and-decoupled">6. Translation, later and decoupled</h2>
+<p>An English PDF or an English cheat-sheet collection is a later idea. The add-on receives a locale and reads <code>i18n/en/</code> (and English cheat-sheet sources, if any) through the same reader. It does not import <code>modules/translation</code>. If the files are not in git yet, it produces nothing for that locale. Cheat-sheet <em>content</em> in English is a translation task, not an export task.</p>
+<h2 id="7-priority">7. Priority</h2>
+<p><strong>Decision (2026-12-07):</strong> export add-ons are built <strong>after</strong> the annotation MVP. Repository-wide order: <strong>reader, then annotation MVP, then export add-ons, then translation</strong> (README).</p>
+<p>The existing unmerged PDF and cheat-sheet branches do not move this work earlier: migrating off pandoc onto the shared reader is not a cheap move of CSS, and annotation is the product being built next.</p>
+<h2 id="8-future-add-ons-ideas-only">8. Future add-ons (ideas only)</h2>
+<p>Not designed, not scheduled:</p>
+<ul>
+<li>EPUB</li>
+<li>A print-friendly HTML (CSS paged media, no Puppeteer)</li>
+<li>A per-chapter PDF (the same print CSS, one piece at a time)</li>
+<li>Slides</li>
+</ul>
+<p>Each would be a new directory under <code>addons/</code> with the same interface. None of them is a reason to start a second Markdown renderer.</p>
+</article></div></main></div><script>
+      (function () {
+        var key = 'book-studio-theme';
+        var button = document.getElementById('theme-toggle');
+        var toggle = document.querySelector('.nav-toggle');
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function stored() { return localStorage.getItem(key); }
+        function apply(mode) {
+          var dark = mode === 'dark' || (mode !== 'light' && media.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (button) button.textContent = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+        }
+        apply(stored() || 'system');
+        if (button) {
+          button.addEventListener('click', function () {
+            var order = ['system', 'light', 'dark'];
+            var current = stored() || 'system';
+            var next = order[(order.indexOf(current) + 1) % order.length];
+            if (next === 'system') localStorage.removeItem(key);
+            else localStorage.setItem(key, next);
+            apply(next);
+          });
+        }
+        media.addEventListener('change', function () {
+          if (!stored()) apply('system');
+        });
+        function setNav(open) {
+          document.body.classList.toggle('nav-open', open);
+          if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (toggle) toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        document.querySelectorAll('[data-close-nav], #sidebar a').forEach(function (node) {
+          node.addEventListener('click', function () { setNav(false); });
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+      })();
+    </script></body></html>
