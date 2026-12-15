@@ -1,28 +1,75 @@
 # book-studio
 
-Specifications and, in time, the implementation of a studio around AI-generated books: a shared Markdown **reader**, an **annotation** module with an MCP server so that Grok can assist human review, **export add-ons** (book PDF, cheat sheets), and a later **translation** module for a manual English edition of each book.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Status: annotation MVP.** The reader code is in `packages/reader` (ported from [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) `tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)). The annotation service, its API, MCP tools and reading UI are in `modules/annotation`. Translation and the export add-ons are still specifications only. The books themselves stay in `ai-generated-books`.
+**book-studio** is a studio around the AI-generated books of [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books). It holds the shared Markdown **reader** used by the public books site and by the review UI, and a private **annotation service** where a human reviews the books, with an **MCP** endpoint that lets AI agents (Grok) assist the review. Annotations are tied to the text by content-based **anchors** that follow the passage when the chapter is edited, and a **reconcile** step re-anchors them whenever the default branch of the books repository moves. Humans always decide: neither the AI nor a merge ever resolves an annotation.
 
-## Run locally
+The books themselves stay in `ai-generated-books`; this repository only reads them. Technical documentation is in English; the books are in French.
 
-Postgres 16 and Node 22. From the repository root:
+**Status:** the reader and the annotation MVP are implemented. Export add-ons (book PDF, cheat sheets) and translation (a manual English edition) are specified but not built yet.
 
-```bash
-docker compose up --build
+## Features
+
+- **Reader** (`packages/reader`): one Markdown renderer and static site shell, with a source map from every rendered character back to the `.md` source. It renders the public static site of the books and the reading view of the annotation app.
+- **Annotations** (`modules/annotation`): review remarks stored as append-only events in Postgres, with per-book categories, threads, triage, verdicts and a JSONL export.
+- **Anchoring** (`packages/anchoring`): anchors are the quote plus its surrounding context, like a diff hunk, so annotations survive edits. When a passage cannot be matched with confidence, the annotation goes to triage instead of being attached to the wrong place.
+- **Reconcile on merge**: a GitHub Action in the books repository calls `POST /api/v1/reconcile` when a pull request is merged (no polling); a manual "Reconcile now" control is the fallback. A merge never resolves annotations.
+- **MCP for AI agents**: `POST /mcp` lets an agent list and read annotations, read the anchored passage, comment, record a verdict and start a batch. It authenticates with an API key (`bks_…`) created on the `/keys` page.
+- **Authentication**: in production, humans sign in through oauth2-proxy (GitHub login, allowlist) behind Traefik; the local dev mode is refused in production.
+
+## Architecture
+
+npm workspaces monorepo (Node ≥ 22.18):
+
+```text
+book-studio/
+  packages/
+    reader/            @jrcligny/reader — Markdown renderer, source map, site shell
+    anchoring/         content-based anchors: exact, prefix, suffix, fuzzy hunk, triage
+    platform/          ULID, event schema, canonical JSONL, read-only git mirror
+  modules/
+    annotation/        Astro SSR UI, JSON API, MCP server, API keys (Postgres schema `annotation`)
+  site/                GitHub Pages site generated from openspec/ and docs/
+  fixtures/books/      tiny book used by the tests and the dev stack
+  openspec/            behavioral specs (source of truth) and change proposals
+  docs/                architecture narrative, event schema, ADRs, deploy notes
+  deploy/              production entrypoint and workflows to copy by hand
+  scripts/             validate:specs, policy checks, publish:specs
 ```
 
-`docker-compose.yml` is **development only**. It starts Postgres and the service on port 3000, with `AUTH_MODE=dev` and the fixture book mounted at `/books`. Do not use it on the VPS. Without Docker, point `DATABASE_URL` and `BOOKS_PATH` at a local Postgres and a git clone (or `fixtures/books` after `git init`), then `npm ci && npm run dev`.
+Planned, not present yet: `modules/translation` and `addons/` (PDF, cheat sheets).
 
-`AUTH_MODE=dev` is refused when `NODE_ENV=production`. Production is `AUTH_MODE=proxy` with `AUTH_ALLOWED_USERS` set (oauth2-proxy and Traefik on `book-studio.jrc-solutions.ovh`). See [docs/deploy/COOLIFY.md](docs/deploy/COOLIFY.md).
+### Clean Architecture in `modules/annotation`
 
-Workflow files are in `deploy/workflows/` and are copied into `.github/workflows` by hand (the token used for this repository has no workflow scope). See `deploy/workflows/README.md`.
+```text
+modules/annotation/src/
+  domain/            projection, state machine, entities, typed errors — pure
+  application/       one use case per file, depending on ports
+  infrastructure/    Postgres, git mirror, filesystem, crypto
+  interface/         HTTP routes, MCP, Astro pages and views
+  config/            reads process.env once at startup
+  compose.ts         composition root: wires interface to infrastructure
+  compose/           wiring helpers used by compose.ts
+```
 
-Language: the specifications, the schema and all technical documentation are in English. The books stay in French. Chrome uses ink, slate, and blue, not green.
+Dependencies point inward. `interface/` reaches Postgres and git only through `compose.ts`.
+
+```mermaid
+flowchart LR
+  I[interface<br/>HTTP · MCP · Astro] --> A[application<br/>use cases + ports]
+  A --> D[domain]
+  F[infrastructure<br/>Postgres · git · crypto] --> A
+  F --> D
+  C[compose.ts] --> I
+  C --> F
+  CFG[config] -.-> C
+```
+
+The rules are enforced by `npm run arch` (dependency-cruiser) and described in [AGENTS.md](AGENTS.md).
 
 ## Specifications
 
-[`openspec/specs/`](openspec/specs) is the behavioral source of truth, in [OpenSpec](https://github.com/Fission-AI/OpenSpec) form (`## Purpose`, `### Requirement:`, `#### Scenario:` with `GIVEN` / `WHEN` / `THEN`). A change to behavior updates the matching requirement and the code in the same pull request. `docs/` stays the architecture record. Decisions D1–D21 are in [`docs/adr/`](docs/adr/README.md) and indexed from the annotation spec §3.1, so a shorter requirement does not drop a decision.
+[`openspec/specs/`](openspec/specs) is the behavioral source of truth, in [OpenSpec](https://github.com/Fission-AI/OpenSpec) form. A behavior change updates the spec and the code in the same pull request. Proposed edits live in [`openspec/changes/`](openspec/changes) until they are archived.
 
 | Domain | What it contracts | Code |
 |---|---|---|
@@ -30,105 +77,91 @@ Language: the specifications, the schema and all technical documentation are in 
 | [annotations](openspec/specs/annotations/spec.md) | Events, projection, categories, identity | `modules/annotation` |
 | [anchoring](openspec/specs/anchoring/spec.md) | Content hunks and triage | `packages/anchoring` |
 | [reconcile](openspec/specs/reconcile/spec.md) | Default-branch advance | `modules/annotation` |
-| [mcp](openspec/specs/mcp/spec.md) | Grok's tool channel | `modules/annotation` |
-| [exports](openspec/specs/exports/spec.md) | PDF and cheat sheets (not built) | `addons/` later |
-| [translation](openspec/specs/translation/spec.md) | Manual English edition (not built) | `modules/translation` later |
+| [mcp](openspec/specs/mcp/spec.md) | The AI tool channel | `modules/annotation` |
+| [exports](openspec/specs/exports/spec.md) | PDF and cheat sheets (not built) | later |
+| [translation](openspec/specs/translation/spec.md) | Manual English edition (not built) | later |
 
-Proposed edits live in [`openspec/changes/`](openspec/changes) until they are archived into the specs. `npm run validate:specs` checks the OpenSpec structure, checks every line of `docs/annotations/example.jsonl` against the event schema, and runs `openspec validate --specs --strict`.
+The specs are published at **<https://jrcligny.github.io/book-studio/>**. `npm run publish:specs` builds `site/` and pushes it to the `gh-pages` branch. If the site returns 404, enable it once in **Settings → Pages → Deploy from a branch → `gh-pages` / root**.
 
-## Documents
+Longer design documents:
 
 - [Reader specification](docs/reader/SPEC.md)
-- [Annotation service specification](docs/annotations/SPEC.md) (§18; decisions D1–D21 are in [docs/adr/](docs/adr/README.md))
+- [Annotation service specification](docs/annotations/SPEC.md)
 - [Event schema](docs/annotations/annotation-event.schema.json) and [sample export](docs/annotations/example.jsonl)
-- [Translation design](docs/translation/DESIGN.md) (later phase)
-- [Exports design](docs/exports/DESIGN.md) (PDF, cheat sheets and other add-ons)
-- [Coolify deployment](docs/deploy/COOLIFY.md)
+- [Exports design](docs/exports/DESIGN.md)
+- [Translation design](docs/translation/DESIGN.md)
 
-## GitHub Pages
+## Quick start (local development)
 
-The specifications are published at **[https://jrcligny.github.io/book-studio/](https://jrcligny.github.io/book-studio/)**.
+Requirements: Node ≥ 22.18, and Postgres 16 (via Docker, or installed locally).
 
-`site/` is an Astro site that reads `openspec/specs/**/spec.md`, the design docs, the event schema, and `example.jsonl` at build time. Nothing is copied into the site by hand. The build uses base path `/book-studio/` so asset and page links match a GitHub project site. `npm run build` inside `site/` also checks those links.
-
-Two publish paths exist. The live site uses the branch below. The Actions workflow is the later replacement, once `pages.yml` is copied by hand.
-
-### Branch publish (in use)
-
-Pages deploys from the orphan branch `gh-pages`, folder `/` (root). That branch holds only the built site and a `.nojekyll` file, so GitHub Pages serves the files as-is and does not run Jekyll.
-
-After a spec or design-doc change, from a clean checkout of `main` that matches `origin/main`:
+With Docker:
 
 ```bash
-npm run validate:specs
-npm run publish:specs
+git clone https://github.com/jrcligny/book-studio
+cd book-studio
+docker compose up --build
 ```
 
-`publish:specs` runs [`scripts/publish-specs.sh`](scripts/publish-specs.sh). The script runs `npm ci` and `npm run build` in `site/` with `SPECS_BASE=/book-studio`, then commits `site/dist` plus `.nojekyll` and pushes `gh-pages`. The first time, set **Settings → Pages → Deploy from a branch → `gh-pages` / root**. Later publishes only need the script. Pages rebuilds from the new branch tip, and the site updates when that build finishes.
+[`docker-compose.yml`](docker-compose.yml) is **development only**: it starts Postgres and the service on <http://localhost:3000> with `AUTH_MODE=dev` and the fixture book mounted at `/books`.
 
-### Actions workflow (later)
+Without Docker, start a Postgres 16 reachable at `postgres://annot:annot@127.0.0.1:5432/annot` (the dev default), then:
 
-[`deploy/workflows/pages.yml`](deploy/workflows/pages.yml) builds the same site and deploys it with GitHub Actions. It is not under `.github/workflows/` because the token for this repository has no workflow scope. To switch:
+```bash
+npm ci
+git -C fixtures/books init -q && git -C fixtures/books add -A && git -C fixtures/books -c user.email=dev@localhost -c user.name=dev commit -qm fixture
+DATABASE_URL=postgres://annot:annot@127.0.0.1:5432/annot \
+BOOKS_PATH=$PWD/fixtures/books AUTH_MODE=dev npm run dev
+```
 
-1. Copy `deploy/workflows/pages.yml` to `.github/workflows/pages.yml`, and copy `deploy/workflows/ci.yml` to `.github/workflows/ci.yml` if that file is not there yet.
-2. In **Settings → Pages**, set the source to **GitHub Actions**.
-3. Push to `main`, or run the **pages** workflow. The site stays at `https://jrcligny.github.io/book-studio/`.
+In development, `BOOKS_PATH` must be a git repository with at least one commit: either a clone of `ai-generated-books`, or the fixture after `git init && git add -A && git commit -m fixture` in `fixtures/books`. Migrations are applied automatically when the database is first used. Stop the Docker stack first if it already uses ports 3000 or 5432.
 
-Switching the source to GitHub Actions leaves the `gh-pages` branch unused. Pages then serves the workflow artifact, and further `publish:specs` pushes do not change the live site. Delete the branch once you no longer need that history.
+`AUTH_MODE=dev` is refused when `NODE_ENV=production`.
 
-Build locally with `cd site && npm ci && npm run build`, then `npm run preview`. The preview is also under `/book-studio/`.
+## Quality gates
+
+Run these before pushing:
+
+```bash
+npm run typecheck && npm run lint && npm run arch && npm test && npm run validate:specs
+```
+
+| Command | Checks |
+|---|---|
+| `npm run typecheck` | `tsc` on every workspace, plus `astro check` on the annotation app |
+| `npm run lint` | ESLint (length limits, code rules) |
+| `npm run arch` | dependency-cruiser: layer and package dependency rules |
+| `npm test` | unit and integration tests (needs Postgres 16) |
+| `npm run test:coverage` | annotation coverage, failing below 82 % of lines |
+| `npm run test:reader` | reader tests (`READER_ROOT` points at a books checkout) |
+| `npm run validate:specs` | OpenSpec structure, `example.jsonl` against the event schema, `openspec validate --specs --strict` |
+| `npm run policy` | no edits under `.github/workflows/`, no green/emerald/lime in the UI, no GitHub writes |
+
+The same checks are defined in [`deploy/workflows/ci.yml`](deploy/workflows/ci.yml). The token used on this repository has no workflow scope, so workflow files live in `deploy/workflows/` and are copied into `.github/workflows/` by hand (see [`deploy/workflows/README.md`](deploy/workflows/README.md)).
+
+## Deployment
+
+Production runs on Coolify at <https://book-studio.jrc-solutions.ovh>: see [docs/deploy/COOLIFY.md](docs/deploy/COOLIFY.md). `main` is deployed automatically.
+
+- Human login goes through **oauth2-proxy** (`auth.jrc-solutions.ovh`, GitHub login) with Traefik forward-auth. The app runs with `AUTH_MODE=proxy` and only accepts logins in `AUTH_ALLOWED_USERS`.
+- `/mcp` is outside the proxy and requires a **Bearer API key**. Keys are created and revoked on the **`/keys`** page.
+- Postgres 16 is a separate Coolify resource; the books are cloned into a persistent `/books` volume from `main`.
+
+## Working with AI agents
+
+[AGENTS.md](AGENTS.md) is the entry point for coding agents (`CLAUDE.md`, `.cursor/rules/` and `.github/copilot-instructions.md` point to it). It lists the repository map, the non-negotiable rules (specs in sync with code, no writes to `.github/workflows/`, shadcn/ui with no green, AI never resolves, read-only git) and the dependency rule.
+
+## Decisions
+
+Decisions D1–D21 are recorded as ADRs in [`docs/adr/`](docs/adr/README.md). Some early hosting decisions (k3s, Cloudflare Tunnel) were later replaced by the Coolify deployment described above.
 
 ## Priorities
 
-Work proceeds in this order. Translation is specified, but it is not the next thing to build.
-
-1. **Reader** — finish and consume the shared renderer, source maps and site shell (and, if agreed, move the code into `packages/reader`).
-2. **Annotation MVP** — capture, storage, triage, the reading app, the MCP server for Grok.
-3. **Export add-ons** — book PDF (O'Reilly 7 × 9.19 in) and A4 chapter cheat sheets, **after** the annotation MVP (decision; [exports DESIGN](docs/exports/DESIGN.md#7-priority)).
-4. **Translation** — manual English edition, including a one-chapter pilot. After the items above.
-
-## Module layout
-
-```text
-book-studio/
-  packages/
-    reader/            # renderer, source maps, site shell (@jrcligny/reader)
-    anchoring/         # content-based anchors: exact + prefix + suffix, fuzzy hunk apply, triage primitives
-    platform/          # shared but thin: Access JWT, git mirror, ULID, event-envelope helpers
-  modules/
-    annotation/        # schema `annotation`. src/: domain, application, infrastructure, interface, config, compose.ts
-    translation/       # later: tables, events, UI routes, MCP tools (schema `translation`)
-  addons/
-    pdf/               # whole-book PDF, O'Reilly 7 × 9.19 in print format
-    cheatsheet/        # A4 revision-sheet template and builder
-  charts/annot/        # Helm chart of the annotation module (to be added)
-  deploy/              # Flux manifests, cluster entrypoint
-  infra/terraform/     # Cloudflare, OVH object storage
-  docs/
-    reader/
-    annotations/
-    translation/
-    exports/
-  openspec/            # behavioral specs (source of truth) and change proposals
-  site/                # GitHub Pages site generated from openspec/ and docs/
-  scripts/             # validate:specs and publish:specs (gh-pages)
-  .devcontainer/
-  deploy/workflows/  # CI and the books-repo reconcile Action; copy into .github/workflows by hand
-```
-
-The books, their category files, hand-written cheat-sheet sources, `book.yml` / `books.yml`, and the GitHub Pages site remain in `jrcligny/ai-generated-books`.
-
-## Dependency rules
-
-- **Shared core** is only `packages/reader`, `packages/anchoring` and `packages/platform`.
-- **`modules/annotation` and `modules/translation` do not import each other.** Each owns its Postgres schema, events, UI routes and MCP tools.
-- **Add-ons** depend on `packages/reader` and on the book configuration. They do not import the annotation or translation modules. An English PDF, later, is just the reader pointed at `i18n/en/` files, if those files exist in git.
-- `packages/reader` depends on nothing in `modules/` or `addons/`.
-- `packages/anchoring` does not import `packages/reader`. The reader re-exports `normalizeSource` from anchoring. Anchoring does not depend on a module.
-- `packages/platform` depends on neither module.
-
-Annotations on a translated chapter do not couple the two modules: the annotation target is a file path such as `<book>/i18n/en/03-ch02.md`, plus an optional `lang` derived from that path. The annotation module treats it as another Markdown file in the git tree at a SHA (translation DESIGN §12.4, annotation SPEC §3.6).
+1. Reader
+2. Annotation MVP
+3. Export add-ons (book PDF, chapter cheat sheets)
+4. Translation (manual English edition)
 
 ## License
 
-MIT (see [LICENSE](LICENSE)), **confirmed**. `jrcligny/ai-generated-books` has **no license** on file; this repository, which will also hold the service and reader code, is MIT.
+[MIT](LICENSE).
