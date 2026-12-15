@@ -2,25 +2,9 @@ import type { AppConfig } from './config.ts';
 import { DomainError, Forbidden, Unauthorized } from './errors.ts';
 import { authenticateApiKey, type ApiKeyRole } from './keys.ts';
 
-export type Role = 'reviewer' | 'viewer' | 'ai-reader' | 'ai-judge' | 'ai-writer' | 'notifier';
-
-export interface Actor {
-  kind: 'human' | 'ai' | 'service';
-  id: string;
-  model?: string;
-}
-
-export interface Principal {
-  kind: 'human' | 'service' | 'ai';
-  role: Role;
-  actor: Actor;
-  onBehalfOf?: { kind: 'human'; id: string };
-  /** Audit identity. Email, GitHub login, or api-key:<prefix>. Never exported. */
-  principal: string;
-  channel: 'ui' | 'mcp' | 'ci';
-}
-
-const HUMAN_WRITE = new Set(['created', 'commented', 'status_changed', 'resolved', 'reopened', 'triaged', 'recategorized', 'reanchored']);
+export type { Actor, Principal, Role } from '../domain/principal.ts';
+import type { Principal, Role } from '../domain/principal.ts';
+export { authorize } from '../application/authorize.ts';
 
 export function devPrincipal(cfg: AppConfig, role: Role, channel: Principal['channel']): Principal {
   if (role === 'reviewer' || role === 'viewer') {
@@ -150,47 +134,6 @@ export async function authenticate(request: Request, cfg: AppConfig): Promise<Pr
   }
 
   return proxyPrincipal(request, cfg, channel);
-}
-
-export function authorize(principal: Principal, action: string): void {
-  const role = principal.role;
-  if (action === 'read') {
-    if (role === 'notifier') throw new Forbidden('notifier cannot read annotations');
-    return;
-  }
-  if (action === 'export') {
-    if (role === 'viewer' || role === 'notifier') throw new Forbidden('export is not allowed');
-    return;
-  }
-  if (action === 'reconcile') {
-    if (role === 'reviewer' || role === 'notifier') return;
-    throw new Forbidden('reconcile is not allowed');
-  }
-  if (action === 'manage_keys') {
-    if (role === 'reviewer') return;
-    throw new Forbidden('only a reviewer manages API keys');
-  }
-  if (action === 'created') {
-    if (role === 'reviewer') return;
-    throw new Forbidden('only a reviewer creates annotations in the MVP');
-  }
-  if (action === 'commented' || action === 'verdict') {
-    if (role === 'reviewer' || role === 'ai-judge' || role === 'ai-writer') return;
-    throw new Forbidden('comment is not allowed');
-  }
-  if (action === 'start_batch' || action === 'status_changed') {
-    if (role === 'reviewer' || role === 'ai-writer') return;
-    throw new Forbidden('batch start is not allowed');
-  }
-  if (HUMAN_WRITE.has(action) && ['resolved', 'reopened', 'triaged', 'recategorized'].includes(action)) {
-    if (role === 'reviewer') return;
-    throw new Forbidden('only a human reviewer can do that');
-  }
-  if (action === 'reanchored') {
-    if (role === 'reviewer') return;
-    throw new Forbidden('manual re-anchor is human only');
-  }
-  throw new Forbidden(`not allowed: ${action}`);
 }
 
 export function requireCsrf(request: Request, principal: Principal): void {
