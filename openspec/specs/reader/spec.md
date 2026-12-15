@@ -111,6 +111,14 @@ Site chrome MUST be English, with `lang="en"` on the document and the book langu
 - **WHEN** the platform color scheme changes
 - **THEN** the page follows `prefers-color-scheme`
 
+### Requirement: Callout palette
+Key callouts MUST be amber and tip callouts MUST be blue, in the light theme and in the dark theme. Other callout types SHALL keep their own hues.
+
+#### Scenario: Light and dark
+- **GIVEN** a key callout and a tip callout
+- **WHEN** the page is shown in either theme
+- **THEN** the key hue is amber and the tip hue is blue
+
 ### Requirement: Static site does not ship annotation data
 The public static build MUST NOT import annotation islands or embed annotation records. Endpoints for a piece SHALL include `page.json` with the source map. Search MUST index only the book article, in French.
 
