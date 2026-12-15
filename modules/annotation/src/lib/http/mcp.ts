@@ -3,7 +3,9 @@ import { locate, readSource } from '../books.ts';
 import type { AppConfig } from '../config.ts';
 import { ensureReady, withTx } from '../db.ts';
 import { mapError, NotFound, requestIdOf, Validation } from '../errors.ts';
-import { getAnnotation, type Projection } from '../store.ts';
+import { getAnnotation } from '../../application/get-annotation.ts';
+import type { Projection } from '../../domain/projection.ts';
+import { annotationRepo } from '../write-ports.ts';
 import { annotationThread, appendEvent, batch, exportPage, listPage, verdict } from './cases.ts';
 import { json, optNum, optStr, publicAnnotation, strList } from './codec.ts';
 
@@ -72,7 +74,7 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
   const name = params.name;
   const args = params.arguments ?? {};
   if (name === 'list_annotations') return text(await listed(principal, cfg, args));
-  if (name === 'get_annotation') return text(await annotationOf(args));
+  if (name === 'get_annotation') return text(await annotationOf(cfg, args));
   if (name === 'get_passage') return text(await passageOf(cfg, args));
   if (name === 'export_jsonl') return text(await exported(principal, cfg, args));
   if (name === 'record_verdict') return text(await recorded(principal, cfg, args));
@@ -101,14 +103,14 @@ async function listed(principal: Principal, cfg: AppConfig, args: Record<string,
   return { annotations: page.items.map(publicAnnotation), next_cursor: page.nextCursor };
 }
 
-async function annotationOf(args: Record<string, unknown>) {
-  const found = await annotationThread(optStr(args.annotation_id) ?? '');
+async function annotationOf(cfg: AppConfig, args: Record<string, unknown>) {
+  const found = await annotationThread(cfg, optStr(args.annotation_id) ?? '');
   return { annotation: publicAnnotation(found.annotation), events: found.events };
 }
 
 async function passageOf(cfg: AppConfig, args: Record<string, unknown>) {
   const ann = await withTx(async (client) => {
-    const found = await getAnnotation(client, optStr(args.annotation_id) ?? '');
+    const found = await getAnnotation(annotationRepo(client, cfg), optStr(args.annotation_id) ?? '');
     if (!found) throw new NotFound('annotation not found');
     return found;
   });

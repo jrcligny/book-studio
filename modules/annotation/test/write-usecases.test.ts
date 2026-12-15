@@ -69,6 +69,14 @@ function memory(seed: Projection[] = [], neighbours: OpenExactRow[] = []) {
     async openExact() { return neighbours; },
     async insertBatch(row) { batches.set(row.batchId, row.annotationIds); },
     async retargetDedupe(next, current) { retargets.push([next, current]); },
+    async list() { return { items: [], nextCursor: null }; },
+    async events() { return []; },
+    async exportEvents() { return { jsonl: '', lineCount: 0, maxSeq: 0, nextCursor: null }; },
+    async counts() { return { triage: 0, verdicts: 0 }; },
+    async openTriage() { return []; },
+    async openTriageIds() { return []; },
+    async pendingVerdictIds() { return []; },
+    async searchIds() { return []; },
   };
   return { repo, events, batches, replays, retargets };
 }

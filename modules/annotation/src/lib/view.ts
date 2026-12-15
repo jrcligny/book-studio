@@ -3,7 +3,14 @@ import { locateQuote, type Quote } from '@book-studio/anchoring';
 import { readSource, treeAt } from './books.ts';
 import type { AppConfig } from './config.ts';
 import { ensureReady, withTx } from './db.ts';
-import { ensureRepo, eventsFor, getAnnotation, listAnnotations, openTriageIds, pendingVerdictIds, searchAnnotationIds, shellCounts, type Projection } from './store.ts';
+import { listAnnotations } from '../application/list-annotations.ts';
+import { pendingVerdicts } from '../application/pending-verdicts.ts';
+import { searchAnnotations } from '../application/search-annotations.ts';
+import { shellCounts } from '../application/shell-counts.ts';
+import { annotationThread } from '../application/annotation-thread.ts';
+import { triageQueue } from '../application/triage-queue.ts';
+import type { Projection } from '../domain/projection.ts';
+import { annotationRepo, booksSource } from './write-ports.ts';
 import { repoStatus } from './reconcile.ts';
 import { publicAnnotation } from './http.ts';
 
@@ -25,7 +32,7 @@ export async function shell(cfg: AppConfig): Promise<ShellData> {
       books = [];
     }
   }
-  const counts = await withTx((c) => shellCounts(c));
+  const counts = await withTx((c) => shellCounts(annotationRepo(c, cfg)));
   return { repo, books, counts, shortSha: (repo.processed_sha || repo.tip || '').slice(0, 7) };
 }
 
@@ -105,8 +112,7 @@ export async function chapterView(bookId: string, piece: string, cfg: AppConfig)
   rendered.sourceMap.source = sourcePath;
   const categories = getCategories(bookId, treeAt(cfg, sha));
   const anns = await withTx(async (c) => {
-    const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
-    const page = await listAnnotations(c, { repoId: repo.id, chapter: sourcePath, limit: 200 });
+    const page = await listAnnotations(annotationRepo(c, cfg), { repoId: 0, chapter: sourcePath, limit: 200 });
     return page.items;
   });
   const items = anns.map((a) => panelItem(a, categories, rendered.source)).sort((a, b) => (a.start ?? 1e12) - (b.start ?? 1e12));
@@ -116,29 +122,8 @@ export async function chapterView(bookId: string, piece: string, cfg: AppConfig)
 export async function triageView(cfg: AppConfig) {
   const data = await shell(cfg);
   const rows = await withTx(async (c) => {
-    const ids = await openTriageIds(c);
-    const items = [];
-    for (const id of ids) {
-      const ann = await getAnnotation(c, id);
-      if (!ann) continue;
-      let original: string | null = null;
-      let proposed: string | null = null;
-      const events = await eventsFor(c, ann.annotationId);
-      const created = events.find((e) => e.payload.type === 'created');
-      const quote = (created?.payload.target as { selector?: { quote?: Quote } } | undefined)?.selector?.quote;
-      original = quote?.exact ?? null;
-      proposed = quoteOf(ann)?.exact ?? null;
-      let current = '';
-      if (ann.source && data.repo.tip) {
-        try {
-          current = readSource(cfg, data.repo.tip, ann.source);
-        } catch {
-          current = '';
-        }
-      }
-      items.push({ annotation: publicAnnotation(ann), original, proposed, missing: !current.includes(proposed ?? '\u0000') && ann.anchorState === 'orphaned' });
-    }
-    return items;
+    const queue = await triageQueue(annotationRepo(c, cfg), booksSource(cfg), data.repo.tip);
+    return queue.map((item) => ({ ...item, annotation: publicAnnotation(item.annotation) }));
   });
   return { ...data, items: rows };
 }
@@ -146,16 +131,8 @@ export async function triageView(cfg: AppConfig) {
 export async function verdictView(cfg: AppConfig) {
   const data = await shell(cfg);
   const rows = await withTx(async (c) => {
-    const ids = await pendingVerdictIds(c);
-    const items = [];
-    for (const id of ids) {
-      const ann = await getAnnotation(c, id);
-      if (!ann) continue;
-      const events = await eventsFor(c, ann.annotationId);
-      const verdict = [...events].reverse().find((e) => e.payload.verdict);
-      items.push({ annotation: publicAnnotation(ann), verdict: verdict?.payload ?? null, seq: verdict?.seq ?? null });
-    }
-    return items;
+    const queue = await pendingVerdicts(annotationRepo(c, cfg));
+    return queue.map((item) => ({ annotation: publicAnnotation(item.annotation), verdict: item.verdict, seq: item.seq }));
   });
   return { ...data, items: rows };
 }
@@ -163,9 +140,9 @@ export async function verdictView(cfg: AppConfig) {
 export async function detailView(id: string, cfg: AppConfig) {
   const data = await shell(cfg);
   const found = await withTx(async (c) => {
-    const ann = await getAnnotation(c, id);
-    if (!ann) return null;
-    return { annotation: publicAnnotation(ann), events: await eventsFor(c, id) };
+    const thread = await annotationThread(annotationRepo(c, cfg), id);
+    if (!thread) return null;
+    return { annotation: publicAnnotation(thread.annotation), events: thread.events };
   });
   return found ? { ...data, ...found } : null;
 }
@@ -174,13 +151,8 @@ export async function searchView(q: string, cfg: AppConfig) {
   const data = await shell(cfg);
   const query = q.trim();
   const items = await withTx(async (c) => {
-    const ids = await searchAnnotationIds(c, query);
-    const out = [];
-    for (const id of ids) {
-      const ann = await getAnnotation(c, id);
-      if (ann) out.push(publicAnnotation(ann));
-    }
-    return out;
+    const found = await searchAnnotations(annotationRepo(c, cfg), query);
+    return found.map(publicAnnotation);
   });
   return { ...data, query, items };
 }

@@ -1,29 +1,27 @@
-import type { AppConfig } from '../config.ts';
+import { annotationThread as loadThread } from '../../application/annotation-thread.ts';
+import { exportEvents } from '../../application/export-events.ts';
+import { listAnnotations } from '../../application/list-annotations.ts';
+import type { ListQuery } from '../../application/ports.ts';
+import { createAnnotation, postEvent, recordVerdict, startBatch } from '../actions.ts';
 import type { Principal } from '../auth.ts';
+import type { AppConfig } from '../config.ts';
 import { withTx } from '../db.ts';
 import { NotFound } from '../errors.ts';
-import { createAnnotation, postEvent, recordVerdict, startBatch } from '../actions.ts';
-import { ensureRepo, eventsFor, exportEvents, getAnnotation, listAnnotations, type ListFilter } from '../store.ts';
+import { annotationRepo } from '../write-ports.ts';
 
-export function listPage(cfg: AppConfig, filter: ListFilter) {
-  return withTx(async (client) => {
-    const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
-    return listAnnotations(client, { ...filter, repoId: repo.id });
-  });
+export function listPage(cfg: AppConfig, filter: ListQuery) {
+  return withTx((client) => listAnnotations(annotationRepo(client, cfg), filter));
 }
 
-export function exportPage(cfg: AppConfig, filter: ListFilter) {
-  return withTx(async (client) => {
-    const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
-    return exportEvents(client, { ...filter, repoId: repo.id });
-  });
+export function exportPage(cfg: AppConfig, filter: ListQuery) {
+  return withTx((client) => exportEvents(annotationRepo(client, cfg), filter));
 }
 
-export function annotationThread(id: string) {
+export function annotationThread(cfg: AppConfig, id: string) {
   return withTx(async (client) => {
-    const ann = await getAnnotation(client, id);
-    if (!ann) throw new NotFound('annotation not found');
-    return { annotation: ann, events: await eventsFor(client, id) };
+    const thread = await loadThread(annotationRepo(client, cfg), id);
+    if (!thread) throw new NotFound('annotation not found');
+    return thread;
   });
 }
 

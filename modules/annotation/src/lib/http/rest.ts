@@ -6,8 +6,11 @@ import { withTx } from '../db.ts';
 import { NotFound } from '../errors.ts';
 import { createApiKey, listApiKeys, revokeApiKey } from '../keys.ts';
 import { reconcile, repoStatus } from '../reconcile.ts';
-import { ensureRepo, eventsFor, getAnnotation, openTriage, pendingVerdictIds } from '../store.ts';
-import { appendEvent, batch, create, exportPage, listPage } from './cases.ts';
+import { getAnnotation } from '../../application/get-annotation.ts';
+import { listOpenTriage } from '../../application/open-triage.ts';
+import { pendingVerdicts } from '../../application/pending-verdicts.ts';
+import { annotationThread, appendEvent, batch, create, exportPage, listPage } from './cases.ts';
+import { annotationRepo } from '../write-ports.ts';
 import { filterOf, json, publicAnnotation, readJson, strList } from './codec.ts';
 
 interface RouteCtx {
@@ -110,30 +113,14 @@ async function exportJsonl(ctx: RouteCtx): Promise<Response> {
 
 async function triage(ctx: RouteCtx): Promise<Response> {
   authorize(ctx.principal, 'read');
-  const items = await withTx(async (client) => {
-    const repo = await ensureRepo(client, ctx.cfg.booksOwner, ctx.cfg.booksName, ctx.cfg.booksBranch);
-    const rows = await openTriage(client, repo.id);
-    return rows.map((row) => publicAnnotation(row));
-  });
-  return json({ annotations: items });
+  const rows = await withTx((client) => listOpenTriage(annotationRepo(client, ctx.cfg)));
+  return json({ annotations: rows.map(publicAnnotation) });
 }
 
 async function verdicts(ctx: RouteCtx): Promise<Response> {
   authorize(ctx.principal, 'read');
-  const items = await withTx(async (client) => mapVerdicts(client, await pendingVerdictIds(client)));
-  return json({ verdicts: items });
-}
-
-async function mapVerdicts(client: Parameters<Parameters<typeof withTx>[0]>[0], ids: string[]): Promise<{ annotation: ReturnType<typeof publicAnnotation>; verdict: unknown }[]> {
-  const mapped = [];
-  for (const id of ids) {
-    const ann = await getAnnotation(client, id);
-    if (!ann) continue;
-    const events = await eventsFor(client, ann.annotationId);
-    const verdict = [...events].reverse().find((event) => event.payload.verdict);
-    mapped.push({ annotation: publicAnnotation(ann), verdict: verdict?.payload ?? null });
-  }
-  return mapped;
+  const items = await withTx((client) => pendingVerdicts(annotationRepo(client, ctx.cfg)));
+  return json({ verdicts: items.map((item) => ({ annotation: publicAnnotation(item.annotation), verdict: item.verdict })) });
 }
 
 async function list(ctx: RouteCtx): Promise<Response> {
@@ -155,20 +142,15 @@ async function postBatch(ctx: RouteCtx): Promise<Response> {
 
 async function one(ctx: RouteCtx): Promise<Response> {
   authorize(ctx.principal, 'read');
-  const ann = await withTx((client) => getAnnotation(client, decodeURIComponent(ctx.match[1])));
+  const ann = await withTx((client) => getAnnotation(annotationRepo(client, ctx.cfg), decodeURIComponent(ctx.match[1])));
   if (!ann) throw new NotFound('annotation not found');
   return json({ annotation: publicAnnotation(ann) });
 }
 
 async function listEvents(ctx: RouteCtx): Promise<Response> {
   authorize(ctx.principal, 'read');
-  const id = decodeURIComponent(ctx.match[1]);
-  const events = await withTx(async (client) => {
-    const ann = await getAnnotation(client, id);
-    if (!ann) throw new NotFound('annotation not found');
-    return eventsFor(client, id);
-  });
-  return json({ events });
+  const thread = await annotationThread(ctx.cfg, decodeURIComponent(ctx.match[1]));
+  return json({ events: thread.events });
 }
 
 async function postEvents(ctx: RouteCtx): Promise<Response> {
