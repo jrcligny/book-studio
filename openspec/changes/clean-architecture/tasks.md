@@ -22,11 +22,11 @@
 
 ## 4. Guardrails
 
-- [ ] 4.1 ESLint with typescript-eslint: `npm run lint`; `no-explicit-any` error in domain and application; `max-lines-per-function` 40 and `max-lines` 300 as warnings; `no-restricted-syntax` for `process.env` outside config
-- [ ] 4.2 dependency-cruiser `npm run arch`: anchoring and domain must not import `pg`, `astro`, `node:*`, or `@jrcligny/reader`; interface must not import infrastructure; no cycles. Passing rules are errors; known violations start as warnings
-- [ ] 4.3 Scripts that fail on a `.github/workflows/` diff, on green/emerald/lime in css/tsx/astro, and on octokit, `api.github.com`, or `git push` in the service
-- [ ] 4.4 CI warning when `modules/**` or `packages/**` change without `openspec/**` or `docs/**`, unless the label is `no-spec-change`
-- [ ] 4.5 `deploy/workflows/ci.yml` runs the reader tests against the books repository branch `main`
+- [x] 4.1 ESLint with typescript-eslint: `npm run lint`; `no-explicit-any` error in domain and application; `max-lines-per-function` 40 and `max-lines` 300 as warnings; `no-restricted-syntax` for `process.env` outside config
+- [x] 4.2 dependency-cruiser `npm run arch`: anchoring and domain must not import `pg`, `astro`, `node:*`, or `@jrcligny/reader`; interface must not import infrastructure; no cycles. Passing rules are errors; known violations start as warnings
+- [x] 4.3 Scripts that fail on a `.github/workflows/` diff, on green/emerald/lime in css/tsx/astro, and on octokit, `api.github.com`, or `git push` in the service
+- [x] 4.4 CI warning when `modules/**` or `packages/**` change without `openspec/**` or `docs/**`, unless the label is `no-spec-change`
+- [x] 4.5 `deploy/workflows/ci.yml` runs the reader tests against the books repository branch `main`
 
 ## 5. Typed domain errors
 
