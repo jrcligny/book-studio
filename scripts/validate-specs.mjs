@@ -42,35 +42,39 @@ function checkSpec(dirName, file) {
 
   const blocks = requirements.split(/^### Requirement: /m).slice(1);
   if (blocks.length === 0) fail(`${rel}: no ### Requirement: blocks`);
-  blocks.forEach((block, index) => {
-    const name = block.split('\n', 1)[0].trim();
-    const bodyLines = block.split('\n').slice(1);
-    const description = [];
-    for (const line of bodyLines) {
-      if (/^####\s+/.test(line)) break;
-      if (line.trim()) description.push(line.trim());
-    }
-    const descriptionText = description.join('\n');
-    const label = `${rel}: Requirement "${name || index + 1}"`;
-    if (!name) fail(`${label} has an empty name`);
-    if (!descriptionText) fail(`${label} has no description`);
-    else if (!SHALL.test(descriptionText)) fail(`${label} description must contain SHALL or MUST`);
-    if (descriptionText.length > 500) {
-      fail(`${label} description is ${descriptionText.length} characters (max 500)`);
-    }
-    const scenarios = [...block.matchAll(/^#### Scenario: (.+)$/gm)];
-    if (scenarios.length === 0) fail(`${label} needs at least one #### Scenario:`);
-    scenarios.forEach((match) => {
-      const start = match.index + match[0].length;
-      const rest = block.slice(start);
-      const next = rest.search(/^####\s+/m);
-      const scenarioBody = next === -1 ? rest : rest.slice(0, next);
-      const scenarioName = match[1].trim();
-      if (!scenarioBody.trim()) fail(`${label} scenario "${scenarioName}" is empty`);
-      if (!TRIGGER.test(scenarioBody)) fail(`${label} scenario "${scenarioName}" needs **GIVEN** or **WHEN**`);
-      if (!OUTCOME.test(scenarioBody)) fail(`${label} scenario "${scenarioName}" needs **THEN**`);
-    });
-  });
+  blocks.forEach((block, index) => checkRequirement(rel, block, index));
+}
+
+function checkRequirement(rel, block, index) {
+  const name = block.split('\n', 1)[0].trim();
+  const bodyLines = block.split('\n').slice(1);
+  const description = [];
+  for (const line of bodyLines) {
+    if (/^####\s+/.test(line)) break;
+    if (line.trim()) description.push(line.trim());
+  }
+  const descriptionText = description.join('\n');
+  const label = `${rel}: Requirement "${name || index + 1}"`;
+  if (!name) fail(`${label} has an empty name`);
+  if (!descriptionText) fail(`${label} has no description`);
+  else if (!SHALL.test(descriptionText)) fail(`${label} description must contain SHALL or MUST`);
+  if (descriptionText.length > 500) {
+    fail(`${label} description is ${descriptionText.length} characters (max 500)`);
+  }
+  const scenarios = [...block.matchAll(/^#### Scenario: (.+)$/gm)];
+  if (scenarios.length === 0) fail(`${label} needs at least one #### Scenario:`);
+  scenarios.forEach((match) => checkScenario(label, block, match));
+}
+
+function checkScenario(label, block, match) {
+  const start = match.index + match[0].length;
+  const rest = block.slice(start);
+  const next = rest.search(/^####\s+/m);
+  const scenarioBody = next === -1 ? rest : rest.slice(0, next);
+  const scenarioName = match[1].trim();
+  if (!scenarioBody.trim()) fail(`${label} scenario "${scenarioName}" is empty`);
+  if (!TRIGGER.test(scenarioBody)) fail(`${label} scenario "${scenarioName}" needs **GIVEN** or **WHEN**`);
+  if (!OUTCOME.test(scenarioBody)) fail(`${label} scenario "${scenarioName}" needs **THEN**`);
 }
 
 function section(text, title) {

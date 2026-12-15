@@ -12,20 +12,17 @@ import {
 } from './books.ts';
 import type { AppConfig } from '../config/config.ts';
 import {
-  appendEvent,
-  ensureRepo,
   eventsFor,
   exportEvents,
-  getAnnotation,
   listAnnotations,
   openTriage,
   openTriageIds,
   pendingVerdictIds,
-  projectionFromRow,
   searchAnnotationIds,
   shellCounts,
   usedCategories,
-} from './store.ts';
+} from './queries.ts';
+import { appendEvent, ensureRepo, getAnnotation, projectionFromRow } from './store.ts';
 
 export const systemClock: Clock = {
   now: () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
