@@ -53,8 +53,8 @@ test('a drifted passage requests triage and a keep clears it', () => {
 test('resolution and triage are human-only', () => {
   const created = applyEvent(null, lines[0], 1, 'fondamentaux-machine-learning');
   assert.throws(
-    () => assertTransition(created, { type: 'resolved', actor: { kind: 'ai', id: 'writer', model: 'm' }, resolution_type: 'fixed', resolved_in_sha: 'a'.repeat(40) }),
+    () => assertTransition(created, { annotation_id: created.annotationId, type: 'resolved', actor: { kind: 'ai', id: 'writer', model: 'm' }, resolution_type: 'fixed', resolved_in_sha: 'a'.repeat(40) }),
     /only a human/,
   );
-  assert.throws(() => assertTransition(created, { type: 'triaged', decision: 'keep', actor: { kind: 'human', id: 'jrcligny' } }), /triage is not needed/);
+  assert.throws(() => assertTransition(created, { annotation_id: created.annotationId, type: 'triaged', decision: 'keep', actor: { kind: 'human', id: 'jrcligny' } }), /triage is not needed/);
 });

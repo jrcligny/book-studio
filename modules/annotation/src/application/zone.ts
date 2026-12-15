@@ -1,4 +1,4 @@
-import { cpLen, sectionRange, zoneRange, type Quote } from '@book-studio/anchoring';
+import { cpLen, sectionRange, zoneRange, type Quote } from '#shared/anchoring';
 import type { Projection } from '../domain/projection.ts';
 
 export function quoteOf(annotation: Projection): Quote | null {

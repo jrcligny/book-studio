@@ -1,7 +1,7 @@
 // Shared text utilities: normalisation, slugs, Roman numerals.
 import GithubSlugger, { slug as githubSlug } from 'github-slugger';
 
-export { normalizeSource } from '@book-studio/anchoring';
+export { normalizeSource } from '#shared/anchoring';
 
 /** GitHub-compatible slug (no de-duplication). */
 export function slug(text: string): string {

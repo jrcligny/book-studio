@@ -1,4 +1,4 @@
-import { sectionRange } from '@book-studio/anchoring';
+import { sectionRange } from '#shared/anchoring';
 import type { Principal } from '../domain/principal.ts';
 import type { Projection } from '../domain/projection.ts';
 import { Validation } from '../domain/errors.ts';

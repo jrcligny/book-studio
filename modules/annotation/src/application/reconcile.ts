@@ -1,4 +1,4 @@
-import { reanchor, type Quote, type ReanchorInput, type ReanchorResult, type Thresholds } from '@book-studio/anchoring';
+import { reanchor, type Quote, type ReanchorInput, type ReanchorResult, type Thresholds } from '#shared/anchoring';
 import type { Principal } from '../domain/principal.ts';
 import type { Projection } from '../domain/projection.ts';
 import { Conflict } from '../domain/errors.ts';

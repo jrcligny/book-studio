@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_THRESHOLDS } from '@book-studio/anchoring';
+import { DEFAULT_THRESHOLDS } from '#shared/anchoring';
 import { reconcile } from '../src/application/reconcile.ts';
 import { repoStatus } from '../src/application/repo-status.ts';
 import type { AnnotationRepository, AppendInput, HistorySource } from '../src/application/ports.ts';
@@ -64,7 +64,7 @@ function memory(processed: string | null, annotations: Projection[] = []) {
     async savePullRequest() { saved += 1; },
     async booksInUse() { return ['echantillon']; },
     async categoryCounts() { return new Map([['retired', 2]]); },
-  } as AnnotationRepository;
+  } as unknown as AnnotationRepository;
   return { repo, events, marks, saved: () => saved };
 }
 

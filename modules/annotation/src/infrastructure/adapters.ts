@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { newId } from '@book-studio/platform';
+import { newId } from '#platform';
 import type { AnnotationRepository, BooksSource, Clock, HistorySource, IdGenerator, OpenExactRow } from '../application/ports.ts';
 import {
   assertAnnotatable,
