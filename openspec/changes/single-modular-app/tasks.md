@@ -21,7 +21,7 @@
 - [x] 3.5 Split `reanchor.ts`
 - [x] 3.6 `reading`: `domain/` and `infrastructure/`, `render` split by step
 - [x] 3.7 dependency-cruiser boundaries, every rule an error
-- [ ] 3.8 One coverage gate; `deploy/workflows/ci.yml` updated
+- [x] 3.8 One coverage gate; `deploy/workflows/ci.yml` updated
 
 ## 4. Documentation
 
