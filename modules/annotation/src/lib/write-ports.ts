@@ -10,7 +10,19 @@ import {
   treeAt,
 } from './books.ts';
 import type { AppConfig } from './config.ts';
-import { appendEvent, ensureRepo, getAnnotation } from './store.ts';
+import {
+  appendEvent,
+  ensureRepo,
+  eventsFor,
+  exportEvents,
+  getAnnotation,
+  listAnnotations,
+  openTriage,
+  openTriageIds,
+  pendingVerdictIds,
+  searchAnnotationIds,
+  shellCounts,
+} from './store.ts';
 
 export const systemClock: Clock = {
   now: () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
@@ -40,6 +52,14 @@ export function annotationRepo(client: pg.PoolClient, cfg: AppConfig): Annotatio
     openExact: (repoId, source) => openExact(client, repoId, source),
     insertBatch: (row) => insertBatch(client, row),
     retargetDedupe: (nextKey, currentKey) => retarget(client, nextKey, currentKey),
+    list: (filter) => listAnnotations(client, filter),
+    events: (id) => eventsFor(client, id),
+    exportEvents: (filter) => exportEvents(client, filter),
+    counts: () => shellCounts(client),
+    openTriage: (repoId) => openTriage(client, repoId),
+    openTriageIds: () => openTriageIds(client),
+    pendingVerdictIds: () => pendingVerdictIds(client),
+    searchIds: (query) => searchAnnotationIds(client, query),
   };
 }
 
