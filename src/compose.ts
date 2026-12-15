@@ -1,8 +1,7 @@
 /** Composition root. The interface reaches Postgres and git only through this module. */
-export { annotationRepo, booksSource, historySource } from './modules/annotation/infrastructure/adapters.ts';
+export { annotationRepo, bookCatalog, booksSource, historySource } from './modules/annotation/infrastructure/adapters.ts';
 export {
   booksCheckoutReady,
-  categoriesAt,
   clearTreeCache,
   locate,
   mirrorOf,

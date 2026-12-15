@@ -134,10 +134,38 @@ export interface BookCategory {
   deprecated?: boolean;
 }
 
+/** A category as the pages show it; the REST listing returns every field of categories.yml. */
+export interface CatalogCategory extends BookCategory {
+  label: string;
+  color: string;
+}
+
 export interface BuiltPassage {
   quote: { exact: string; prefix: string; suffix: string };
   headingPath: string[];
   position: { start: number; end: number };
+}
+
+export interface BookSummary {
+  id: string;
+  title: string;
+  dir: string;
+  status?: string;
+}
+
+export interface BookPiece {
+  id: string;
+  title: string;
+  file: string;
+  kind?: string;
+  status?: string;
+}
+
+/** Read-only view of the books at one commit, for pages and the REST listing. */
+export interface BookCatalog {
+  books(sha: string): BookSummary[];
+  book(sha: string, bookId: string): { book: { id: string; title: string; lang: string }; chapters: BookPiece[] } | null;
+  categories(sha: string, bookId: string): CatalogCategory[];
 }
 
 export interface BooksSource {
