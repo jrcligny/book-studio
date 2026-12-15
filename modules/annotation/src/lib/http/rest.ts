@@ -6,7 +6,7 @@ import { withTx } from '../db.ts';
 import { NotFound } from '../errors.ts';
 import { createApiKey, listApiKeys, revokeApiKey } from '../keys.ts';
 import { reconcile, repoStatus } from '../reconcile.ts';
-import { ensureRepo, eventsFor, getAnnotation, projectionFromRow } from '../store.ts';
+import { ensureRepo, eventsFor, getAnnotation, openTriage, pendingVerdictIds } from '../store.ts';
 import { appendEvent, batch, create, exportPage, listPage } from './cases.ts';
 import { filterOf, json, publicAnnotation, readJson, strList } from './codec.ts';
 
@@ -112,39 +112,22 @@ async function triage(ctx: RouteCtx): Promise<Response> {
   authorize(ctx.principal, 'read');
   const items = await withTx(async (client) => {
     const repo = await ensureRepo(client, ctx.cfg.booksOwner, ctx.cfg.booksName, ctx.cfg.booksBranch);
-    const res = await client.query(
-      `SELECT * FROM annotation.annotations WHERE repo_id = $1 AND triage <> 'none' AND status IN ('open', 'in_progress') ORDER BY last_seq DESC`,
-      [repo.id],
-    );
-    return res.rows.map((row) => publicAnnotation(projectionFromRow(row)));
+    const rows = await openTriage(client, repo.id);
+    return rows.map((row) => publicAnnotation(row));
   });
   return json({ annotations: items });
 }
 
 async function verdicts(ctx: RouteCtx): Promise<Response> {
   authorize(ctx.principal, 'read');
-  const items = await withTx(async (client) => {
-    const res = await client.query(
-      `SELECT a.annotation_id FROM annotation.annotations a
-       WHERE EXISTS (SELECT 1 FROM annotation.events e WHERE e.annotation_id = a.annotation_id AND e.payload ? 'verdict')
-         AND NOT EXISTS (
-           SELECT 1 FROM annotation.events h
-           WHERE h.annotation_id = a.annotation_id
-             AND h.payload->'actor'->>'kind' = 'human'
-             AND h.payload->>'type' IN ('commented', 'resolved', 'status_changed', 'triaged', 'reopened', 'recategorized')
-             AND h.seq > (SELECT max(v.seq) FROM annotation.events v WHERE v.annotation_id = a.annotation_id AND v.payload ? 'verdict')
-         )
-       ORDER BY a.last_seq DESC`,
-    );
-    return mapVerdicts(client, res.rows);
-  });
+  const items = await withTx(async (client) => mapVerdicts(client, await pendingVerdictIds(client)));
   return json({ verdicts: items });
 }
 
-async function mapVerdicts(client: Parameters<Parameters<typeof withTx>[0]>[0], rows: { annotation_id: string }[]): Promise<{ annotation: ReturnType<typeof publicAnnotation>; verdict: unknown }[]> {
+async function mapVerdicts(client: Parameters<Parameters<typeof withTx>[0]>[0], ids: string[]): Promise<{ annotation: ReturnType<typeof publicAnnotation>; verdict: unknown }[]> {
   const mapped = [];
-  for (const row of rows) {
-    const ann = await getAnnotation(client, row.annotation_id);
+  for (const id of ids) {
+    const ann = await getAnnotation(client, id);
     if (!ann) continue;
     const events = await eventsFor(client, ann.annotationId);
     const verdict = [...events].reverse().find((event) => event.payload.verdict);

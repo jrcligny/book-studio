@@ -76,6 +76,10 @@ export async function resetDatabase(cfg: AppConfig): Promise<void> {
   await migrate(cfg);
 }
 
+export async function ping(cfg: AppConfig): Promise<void> {
+  await getPool(cfg).query('SELECT 1');
+}
+
 export async function closePool(): Promise<void> {
   if (pool) {
     await pool.end();

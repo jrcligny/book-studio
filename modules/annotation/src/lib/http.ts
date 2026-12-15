@@ -1,7 +1,7 @@
 import type { AppConfig } from './config.ts';
 import { authenticate, requireCsrf } from './auth.ts';
 import { booksCheckoutReady } from './books.ts';
-import { ensureReady, getPool } from './db.ts';
+import { ensureReady, ping } from './db.ts';
 import { errorBody, mapError, requestIdOf } from './errors.ts';
 import { json } from './http/codec.ts';
 import { handleMcp } from './http/mcp.ts';
@@ -30,7 +30,7 @@ export async function handleRequest(request: Request, cfg: AppConfig): Promise<R
 async function metrics(request: Request, cfg: AppConfig): Promise<Response> {
   await ensureReady(cfg);
   await authenticate(request, cfg);
-  await getPool(cfg).query('SELECT 1');
+  await ping(cfg);
   return new Response('annot_up 1\n', { headers: { 'content-type': 'text/plain' } });
 }
 
@@ -38,7 +38,7 @@ async function readiness(cfg: AppConfig): Promise<Response> {
   let postgres = false;
   try {
     await ensureReady(cfg);
-    await getPool(cfg).query('SELECT 1');
+    await ping(cfg);
     postgres = true;
   } catch {
     postgres = false;
