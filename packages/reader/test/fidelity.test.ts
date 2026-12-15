@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from '../src/render.ts';
 import { renderedRangeToSource, sourceRangeToRendered } from '../src/sourcemap.ts';
-import { allPages, blockTexts, read } from './helpers.ts';
+import { allPages, blockTexts, CORPUS, read } from './helpers.ts';
 
 const pages = allPages();
 
-test('at least 60 written pages are tested', () => {
+test('at least 60 written pages are tested', { skip: !CORPUS }, () => {
   assert.ok(pages.length >= 60, String(pages.length));
 });
 
@@ -40,7 +40,7 @@ for (const p of pages) {
   });
 }
 
-test('rendered selection → source range → rendered selection (round trip)', () => {
+test('rendered selection → source range → rendered selection (round trip)', { skip: !CORPUS }, () => {
   const path = 'fondamentaux-machine-learning/03-ch02.md';
   const r = render(read(path));
   const texts = blockTexts(r.html);

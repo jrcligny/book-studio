@@ -124,11 +124,17 @@ test.after(async () => {
   rmSync(cache, { recursive: true, force: true });
 });
 
-test('annotate, re-anchor, triage, verdict and reconcile', async () => {
+test.describe('annotation lifecycle', { concurrency: false }, () => {
+let id = '';
+let edited = '';
+
+test('the first reconcile reports an empty checkout', async () => {
   const first = await call('POST', '/api/v1/reconcile', {});
   assert.equal(first.status, 200, first.text);
   assert.equal(first.json.first, true);
+});
 
+test('a passage annotation is created and listed', async () => {
   const created = await call('POST', '/api/v1/annotations', {
     source: 'echantillon/02-tirage.md',
     scope: 'passage',
@@ -140,7 +146,7 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
     body: '« Textes ternes » est opaque : dire que le choix du jeton le plus probable se répète.',
   });
   assert.equal(created.status, 201, created.text);
-  const id = created.json.annotation.annotation_id;
+  id = created.json.annotation.annotation_id;
   assert.equal(created.json.annotation.anchor_state, 'exact');
   assert.equal(created.json.annotation.status, 'open');
   assert.equal(created.json.annotation.target.selector.quote.exact, exact);
@@ -149,7 +155,9 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
   const listed = await call('GET', '/api/v1/annotations?book=echantillon');
   assert.equal(listed.status, 200);
   assert.equal(listed.json.annotations.length, 1);
+});
 
+test('a planning file is not annotatable', async () => {
   const plan = await call('POST', '/api/v1/annotations', {
     source: 'echantillon/PLAN.md',
     scope: 'chapter',
@@ -159,9 +167,11 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
     body: 'Le plan ne se commente pas ici.',
   });
   assert.equal(plan.status, 422, plan.text);
+});
 
+test('reconcile re-anchors a drifted passage and triage keeps it', async () => {
   writeFileSync(chapterPath, original.replace('ternes et répétitifs', 'plats et répétitifs'));
-  const edited = commit('edit the annotated sentence');
+  edited = commit('edit the annotated sentence');
   clearTreeCache();
   const second = await call('POST', '/api/v1/reconcile', {
     pr: 7,
@@ -191,7 +201,9 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
   assert.equal(kept.json.annotation.triage, 'none');
   assert.equal(kept.json.annotation.anchor_state, 'exact');
   assert.equal(kept.json.annotation.status, 'open');
+});
 
+test('an AI verdict does not resolve, and a human resolve does', async () => {
   const verdict = await call('POST', '/mcp', {
     jsonrpc: '2.0',
     id: 1,
@@ -227,7 +239,9 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
 
   const gone = await call('GET', '/api/v1/verdicts');
   assert.equal(gone.json.verdicts.length, 0);
+});
 
+test('reconcile leaves a resolved annotation resolved', async () => {
   writeFileSync(join(repo, 'echantillon/README.md'), readFileSync(join(repo, 'echantillon/README.md'), 'utf8') + '\n');
   const merged = commit('touch readme');
   clearTreeCache();
@@ -235,18 +249,22 @@ test('annotate, re-anchor, triage, verdict and reconcile', async () => {
   assert.equal(third.status, 200, third.text);
   const still = await call('GET', `/api/v1/annotations/${id}`);
   assert.equal(still.json.annotation.status, 'resolved');
+});
 
+test('a stale expected_seq conflicts and events stay append-only', async () => {
   const conflict = await call('POST', `/api/v1/annotations/${id}/events`, {
     type: 'commented',
     body: 'trop tard pour cette séquence',
     expected_seq: 1,
   });
   assert.equal(conflict.status, 409, conflict.text);
-
   await assert.rejects(getPool(cfg).query(`UPDATE annotation.events SET principal = 'nope'`), /append-only/);
+});
 
+test('cross-origin reconcile is refused and the same host is accepted', async () => {
   const forged = await call('POST', '/api/v1/reconcile', {}, { origin: 'http://evil.example' });
   assert.equal(forged.status, 403);
   const sameHost = await call('POST', '/api/v1/reconcile', {}, { origin: `http://127.0.0.1:${port}` });
   assert.equal(sameHost.status, 200, sameHost.text);
+});
 });

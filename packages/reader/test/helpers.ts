@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unified } from 'unified';
 import rehypeParse from 'rehype-parse';
@@ -9,6 +9,8 @@ import { listBooks, loadBook, chaptersOf } from '../src/books.ts';
 import { loadGlossary } from '../src/glossary.ts';
 
 export const ROOT = REPO_ROOT;
+/** True when READER_ROOT (or the default fixture) is the full books corpus. */
+export const CORPUS = existsSync(join(ROOT, 'fondamentaux-machine-learning', 'README.md'));
 export const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
 
 export function allPages() {

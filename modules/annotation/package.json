@@ -13,6 +13,7 @@
     "start": "node --experimental-strip-types serve.ts",
     "migrate": "node --experimental-strip-types migrate.ts",
     "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:coverage": "c8 --check-coverage --lines 80 --reporter=text --include 'src/**/*.ts' node --experimental-strip-types --test test/*.test.ts",
     "typecheck": "tsc --noEmit && astro check",
     "annot": "node --experimental-strip-types src/cli.ts"
   },

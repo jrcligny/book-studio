@@ -4,6 +4,7 @@ import { render } from '../src/render.ts';
 import { pluralCandidates } from '../src/text.ts';
 import { parseGlossaryMarkdown, generateGlossaryMarkdown, loadGlossary } from '../src/glossary.ts';
 import type { GlossaryEntry } from '../src/types.ts';
+import { existsSync } from 'node:fs';
 import { ROOT, read } from './helpers.ts';
 import { join } from 'node:path';
 
@@ -73,7 +74,7 @@ test('plural candidates', () => {
 });
 
 for (const book of ['construire-agent-conversationnel', 'construire-coding-agent', 'fondamentaux-machine-learning']) {
-  test(`glossary.yml régénère le glossaire Markdown à l'identique : ${book}`, () => {
+  test(`glossary.yml régénère le glossaire Markdown à l'identique : ${book}`, { skip: !existsSync(join(ROOT, book)) }, () => {
     const g = loadGlossary(join(ROOT, book))!;
     assert.ok(g.entries.length > 10);
     const md = read(`${book}/${g.file}`);
