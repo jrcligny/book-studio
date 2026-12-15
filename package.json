@@ -26,9 +26,9 @@
     "policy": "node scripts/check-policy.mjs",
     "validate:specs": "node scripts/validate-specs.mjs",
     "publish:specs": "bash scripts/publish-specs.sh",
-    "test": "node --experimental-strip-types --test test/shared/*/*.test.ts test/annotation/*.test.ts",
+    "test": "node --experimental-strip-types --test test/shared/*/*.test.ts test/annotation/*.test.ts test/reading/*.test.ts",
     "test:reader": "node --experimental-strip-types --test test/reading/*.test.ts",
-    "test:coverage": "c8 --check-coverage --lines 82 --reporter=text --include 'src/modules/annotation/**/*.ts' --include 'src/config/**/*.ts' --include 'src/compose.ts' --include 'src/compose/**/*.ts' --exclude 'src/modules/annotation/infrastructure/canonical-jsonl.ts' --exclude 'src/modules/annotation/infrastructure/event-schema.ts' --exclude 'src/modules/annotation/infrastructure/ids.ts' node --experimental-strip-types --test test/annotation/*.test.ts"
+    "test:coverage": "c8 node --experimental-strip-types --test test/shared/*/*.test.ts test/annotation/*.test.ts test/reading/*.test.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.15",

@@ -51,6 +51,5 @@ jobs:
         run: |
           git clone --depth 1 --branch main https://github.com/jrcligny/ai-generated-books.git /tmp/ai-generated-books
           READER_ROOT=/tmp/ai-generated-books npm run test:reader
-      - run: npm test
-      - name: Annotation coverage
+      - name: Tests and coverage (one gate over src/, .c8rc.json)
         run: npm run test:coverage

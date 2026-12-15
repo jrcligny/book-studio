@@ -138,8 +138,8 @@ npm run typecheck && npm run lint && npm run arch && npm test && npm run validat
 | `npm run typecheck` | `tsc` on the whole repository (one strict `tsconfig.json`), plus `astro check` |
 | `npm run lint` | ESLint (length limits, code rules) |
 | `npm run arch` | dependency-cruiser: layer, module, and shared-kernel boundaries (every rule an error) |
-| `npm test` | unit and integration tests (needs Postgres 16) |
-| `npm run test:coverage` | annotation coverage, failing below 82 % of lines |
+| `npm test` | unit and integration tests, reader tests on `fixtures/books` (needs Postgres 16) |
+| `npm run test:coverage` | tests with coverage over `src/` (`.c8rc.json`), failing below 86 % of lines |
 | `npm run test:reader` | reader tests (`READER_ROOT` points at a books checkout) |
 | `npm run validate:specs` | OpenSpec structure, `example.jsonl` against the event schema, `openspec validate --specs --strict` |
 | `npm run policy` | no edits under `.github/workflows/`, no green/emerald/lime in the UI, no GitHub writes |

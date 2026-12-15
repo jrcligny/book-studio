@@ -1,0 +1,19 @@
+{
+  "all": true,
+  "check-coverage": true,
+  "lines": 86,
+  "reporter": [
+    "text"
+  ],
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.d.ts",
+    "src/**/types.ts",
+    "src/modules/annotation/application/ports.ts",
+    "src/modules/annotation/domain/principal.ts",
+    "src/modules/annotation/interface/scripts/**",
+    "src/modules/reading/browser.ts"
+  ]
+}
