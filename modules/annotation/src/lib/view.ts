@@ -3,7 +3,7 @@ import { locateQuote, type Quote } from '@book-studio/anchoring';
 import { readSource, treeAt } from './books.ts';
 import type { AppConfig } from './config.ts';
 import { ensureReady, withTx } from './db.ts';
-import { ensureRepo, eventsFor, getAnnotation, listAnnotations, type Projection } from './store.ts';
+import { ensureRepo, eventsFor, getAnnotation, listAnnotations, openTriageIds, pendingVerdictIds, searchAnnotationIds, shellCounts, type Projection } from './store.ts';
 import { repoStatus } from './reconcile.ts';
 import { publicAnnotation } from './http.ts';
 
@@ -25,23 +25,7 @@ export async function shell(cfg: AppConfig): Promise<ShellData> {
       books = [];
     }
   }
-  const counts = await withTx(async (c) => {
-    const triage = await c.query(
-      `SELECT count(*)::int AS n FROM annotation.annotations WHERE triage <> 'none' AND status IN ('open', 'in_progress')`,
-    );
-    const verdicts = await c.query(
-      `SELECT count(*)::int AS n FROM annotation.annotations a
-       WHERE EXISTS (SELECT 1 FROM annotation.events e WHERE e.annotation_id = a.annotation_id AND e.payload ? 'verdict')
-         AND NOT EXISTS (
-           SELECT 1 FROM annotation.events h
-           WHERE h.annotation_id = a.annotation_id
-             AND h.payload->'actor'->>'kind' = 'human'
-             AND h.payload->>'type' IN ('commented', 'resolved', 'status_changed', 'triaged', 'reopened', 'recategorized')
-             AND h.seq > (SELECT max(v.seq) FROM annotation.events v WHERE v.annotation_id = a.annotation_id AND v.payload ? 'verdict')
-         )`,
-    );
-    return { triage: triage.rows[0].n as number, verdicts: verdicts.rows[0].n as number };
-  });
+  const counts = await withTx((c) => shellCounts(c));
   return { repo, books, counts, shortSha: (repo.processed_sha || repo.tip || '').slice(0, 7) };
 }
 
@@ -132,12 +116,10 @@ export async function chapterView(bookId: string, piece: string, cfg: AppConfig)
 export async function triageView(cfg: AppConfig) {
   const data = await shell(cfg);
   const rows = await withTx(async (c) => {
-    const res = await c.query(
-      `SELECT annotation_id FROM annotation.annotations WHERE triage <> 'none' AND status IN ('open', 'in_progress') ORDER BY last_seq DESC`,
-    );
+    const ids = await openTriageIds(c);
     const items = [];
-    for (const row of res.rows) {
-      const ann = await getAnnotation(c, row.annotation_id);
+    for (const id of ids) {
+      const ann = await getAnnotation(c, id);
       if (!ann) continue;
       let original: string | null = null;
       let proposed: string | null = null;
@@ -164,21 +146,10 @@ export async function triageView(cfg: AppConfig) {
 export async function verdictView(cfg: AppConfig) {
   const data = await shell(cfg);
   const rows = await withTx(async (c) => {
-    const res = await c.query(
-      `SELECT a.annotation_id FROM annotation.annotations a
-       WHERE EXISTS (SELECT 1 FROM annotation.events e WHERE e.annotation_id = a.annotation_id AND e.payload ? 'verdict')
-         AND NOT EXISTS (
-           SELECT 1 FROM annotation.events h
-           WHERE h.annotation_id = a.annotation_id
-             AND h.payload->'actor'->>'kind' = 'human'
-             AND h.payload->>'type' IN ('commented', 'resolved', 'status_changed', 'triaged', 'reopened', 'recategorized')
-             AND h.seq > (SELECT max(v.seq) FROM annotation.events v WHERE v.annotation_id = a.annotation_id AND v.payload ? 'verdict')
-         )
-       ORDER BY a.last_seq DESC`,
-    );
+    const ids = await pendingVerdictIds(c);
     const items = [];
-    for (const row of res.rows) {
-      const ann = await getAnnotation(c, row.annotation_id);
+    for (const id of ids) {
+      const ann = await getAnnotation(c, id);
       if (!ann) continue;
       const events = await eventsFor(c, ann.annotationId);
       const verdict = [...events].reverse().find((e) => e.payload.verdict);
@@ -203,16 +174,10 @@ export async function searchView(q: string, cfg: AppConfig) {
   const data = await shell(cfg);
   const query = q.trim();
   const items = await withTx(async (c) => {
-    if (!query) return [];
-    const res = await c.query(
-      `SELECT annotation_id FROM annotation.annotations
-       WHERE body ILIKE $1 OR coalesce(suggested_text, '') ILIKE $1 OR category ILIKE $1
-       ORDER BY last_seq DESC LIMIT 50`,
-      [`%${query.replace(/[%_]/g, '')}%`],
-    );
+    const ids = await searchAnnotationIds(c, query);
     const out = [];
-    for (const row of res.rows) {
-      const ann = await getAnnotation(c, row.annotation_id);
+    for (const id of ids) {
+      const ann = await getAnnotation(c, id);
       if (ann) out.push(publicAnnotation(ann));
     }
     return out;

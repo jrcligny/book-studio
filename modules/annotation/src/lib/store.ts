@@ -301,3 +301,49 @@ export async function usedCategories(client: pg.PoolClient, repoId: number, book
   );
   return new Map(res.rows.map((r) => [r.category as string, Number(r.n)]));
 }
+
+const OPEN_TRIAGE = `triage <> 'none' AND status IN ('open', 'in_progress')`;
+
+const PENDING_VERDICTS = `EXISTS (SELECT 1 FROM annotation.events e WHERE e.annotation_id = a.annotation_id AND e.payload ? 'verdict')
+  AND NOT EXISTS (
+    SELECT 1 FROM annotation.events h
+    WHERE h.annotation_id = a.annotation_id
+      AND h.payload->'actor'->>'kind' = 'human'
+      AND h.payload->>'type' IN ('commented', 'resolved', 'status_changed', 'triaged', 'reopened', 'recategorized')
+      AND h.seq > (SELECT max(v.seq) FROM annotation.events v WHERE v.annotation_id = a.annotation_id AND v.payload ? 'verdict')
+  )`;
+
+export async function shellCounts(client: pg.PoolClient): Promise<{ triage: number; verdicts: number }> {
+  const triage = await client.query(`SELECT count(*)::int AS n FROM annotation.annotations WHERE ${OPEN_TRIAGE}`);
+  const verdicts = await client.query(`SELECT count(*)::int AS n FROM annotation.annotations a WHERE ${PENDING_VERDICTS}`);
+  return { triage: Number(triage.rows[0].n), verdicts: Number(verdicts.rows[0].n) };
+}
+
+export async function openTriage(client: pg.PoolClient, repoId: number): Promise<Projection[]> {
+  const res = await client.query(
+    `SELECT * FROM annotation.annotations WHERE repo_id = $1 AND ${OPEN_TRIAGE} ORDER BY last_seq DESC`,
+    [repoId],
+  );
+  return res.rows.map((row) => projectionFromRow(row));
+}
+
+export async function openTriageIds(client: pg.PoolClient): Promise<string[]> {
+  const res = await client.query(`SELECT annotation_id FROM annotation.annotations WHERE ${OPEN_TRIAGE} ORDER BY last_seq DESC`);
+  return res.rows.map((row) => row.annotation_id as string);
+}
+
+export async function pendingVerdictIds(client: pg.PoolClient): Promise<string[]> {
+  const res = await client.query(`SELECT a.annotation_id FROM annotation.annotations a WHERE ${PENDING_VERDICTS} ORDER BY a.last_seq DESC`);
+  return res.rows.map((row) => row.annotation_id as string);
+}
+
+export async function searchAnnotationIds(client: pg.PoolClient, query: string): Promise<string[]> {
+  if (!query) return [];
+  const res = await client.query(
+    `SELECT annotation_id FROM annotation.annotations
+     WHERE body ILIKE $1 OR coalesce(suggested_text, '') ILIKE $1 OR category ILIKE $1
+     ORDER BY last_seq DESC LIMIT 50`,
+    [`%${query.replace(/[%_]/g, '')}%`],
+  );
+  return res.rows.map((row) => row.annotation_id as string);
+}
