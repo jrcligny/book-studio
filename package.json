@@ -11,6 +11,7 @@
   ],
   "scripts": {
     "validate:specs": "node scripts/validate-specs.mjs",
+    "typecheck": "npm run typecheck -w @book-studio/anchoring && npm run typecheck -w @book-studio/platform && npm run typecheck -w @jrcligny/reader && npm run typecheck -w @book-studio/annotation",
     "publish:specs": "bash scripts/publish-specs.sh",
     "test": "npm run test -w @book-studio/anchoring && npm run test -w @book-studio/platform && npm run test -w @book-studio/annotation",
     "test:reader": "npm run test -w @jrcligny/reader",
@@ -19,6 +20,10 @@
     "start": "npm run start -w @book-studio/annotation"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "^2.3.0"
+    "@astrojs/check": "^0.9.12",
+    "@fission-ai/openspec": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.3"
   }
 }

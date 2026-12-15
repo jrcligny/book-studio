@@ -237,10 +237,10 @@ function callouts(tree: HNode, ctx: Ctx) {
     const strong = p.children[0];
     if (!strong || strong.tagName !== 'strong') return;
     const label = hastToString(strong).trim();
-    let type = map[label];
+    let type: string | undefined = map[label];
     if (!type) {
       const key = Object.keys(map).sort((a, b) => b.length - a.length).find((k) => label.startsWith(k));
-      type = key ? map[key] : undefined as any;
+      type = key ? map[key] : undefined;
     }
     if (!type) return;
     node.properties.className = ['callout', `callout-${type}`];

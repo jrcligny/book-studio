@@ -1,6 +1,7 @@
-import Ajv2020 from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
-import type { ErrorObject } from 'ajv';
+import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js';
+import addFormatsMod from 'ajv-formats';
+
+const addFormats = addFormatsMod as unknown as (ajv: Ajv2020) => void;
 
 export interface SchemaError {
   message: string;

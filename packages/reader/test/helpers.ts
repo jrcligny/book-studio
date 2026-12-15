@@ -23,11 +23,11 @@ export function allPages() {
 export function blockTexts(html: string): Map<string, { text: string; generatedText: string }> {
   const tree = unified().use(rehypeParse, { fragment: true }).parse(html);
   const out = new Map<string, { text: string; generatedText: string }>();
-  visit(tree, 'element', (n: any) => {
+  visit(tree, 'element', (n) => {
     const sid = n.properties?.dataSid;
-    if (!sid) return;
+    if (typeof sid !== 'string' || !sid) return;
     let gen = '';
-    visit(n, 'element', (g: any) => { if (g.properties?.dataGenerated !== undefined) gen += toString(g); });
+    visit(n, 'element', (g) => { if (g.properties?.dataGenerated !== undefined) gen += toString(g); });
     out.set(sid, { text: toString(n), generatedText: gen });
   });
   return out;

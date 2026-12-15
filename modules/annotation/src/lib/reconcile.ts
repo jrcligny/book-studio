@@ -1,12 +1,12 @@
 import type pg from 'pg';
-import { GitMirror } from '@book-studio/platform';
+import { GitMirror, type CommitInfo } from '@book-studio/platform';
 import { reanchor, type Quote, type ReanchorInput, type ReanchorResult } from '@book-studio/anchoring';
 import { authorize, type Principal } from './auth.ts';
-import { bookTitle, mirrorOf, readSource, treeAt, categoriesAt } from './books.ts';
+import { bookTitle, mirrorOf, treeAt, categoriesAt } from './books.ts';
 import type { AppConfig } from './config.ts';
 import { HttpError } from './errors.ts';
 import type { Projection } from './projection.ts';
-import { appendEvent, envelope, ensureRepo, usedCategories } from './store.ts';
+import { appendEvent, envelope, ensureRepo, projectionFromRow, usedCategories } from './store.ts';
 
 export interface ReconcileBody {
   repo?: string;
@@ -42,7 +42,15 @@ export async function reconcile(client: pg.PoolClient, cfg: AppConfig, principal
   }
   const commits = git.log(processed, tip);
   const batches = await client.query(`SELECT batch_id, annotation_ids, source FROM annotation.batches WHERE repo_id = $1 AND state = 'open'`, [repo.id]);
-  const batchById = new Map(batches.rows.map((r) => [r.batch_id as string, r]));
+  const batchById = new Map<string, { annotation_ids: string[]; source: string }>(
+    batches.rows.map((r) => [
+      String(r.batch_id),
+      {
+        annotation_ids: Array.isArray(r.annotation_ids) ? r.annotation_ids.map(String) : [],
+        source: String(r.source ?? ''),
+      },
+    ]),
+  );
   const open = await client.query(
     `SELECT * FROM annotation.annotations WHERE repo_id = $1 AND status IN ('open', 'in_progress') ORDER BY last_seq`,
     [repo.id],
@@ -50,7 +58,7 @@ export async function reconcile(client: pg.PoolClient, cfg: AppConfig, principal
   let reanchored = 0;
   const seen = new Set<string>();
   for (const row of open.rows) {
-    const ann = projectionOf(row, repo.id);
+    const ann = projectionFromRow(row);
     if (seen.has(ann.annotationId)) continue;
     seen.add(ann.annotationId);
     const bookFile = `${ann.book}/book.yml`;
@@ -167,7 +175,7 @@ function shouldSkipTriage(
   newSource: string,
   ann: Projection,
   batches: Map<string, { annotation_ids: string[]; source: string }>,
-  commits: { sha: string; body: string }[],
+  commits: CommitInfo[],
 ): boolean {
   if (ann.status !== 'in_progress') return false;
   const changed = commits.filter((c) => {
@@ -227,39 +235,6 @@ async function categoryAlerts(client: pg.PoolClient, cfg: AppConfig, repoId: num
 function quoteOf(ann: Projection): Quote | undefined {
   const quote = (ann.target?.selector as { quote?: Quote } | undefined)?.quote;
   return quote;
-}
-
-function projectionOf(row: Record<string, any>, repoId: number): Projection {
-  return {
-    annotationId: row.annotation_id,
-    repoId,
-    book: row.book,
-    scope: row.scope,
-    source: row.source,
-    lang: row.lang,
-    status: row.status,
-    anchorState: row.anchor_state,
-    triage: row.triage,
-    anchorMethod: row.anchor_method,
-    anchorScore: row.anchor_score == null ? null : Number(row.anchor_score),
-    surrounding: row.surrounding,
-    target: row.target,
-    targets: row.targets,
-    baseSha: row.base_sha,
-    category: row.category,
-    action: row.action,
-    severity: row.severity,
-    body: row.body,
-    acceptanceCriteria: row.acceptance_criteria,
-    suggestedText: row.suggested_text,
-    styleRule: row.style_rule,
-    tags: row.tags,
-    resolution: row.resolution,
-    supersedes: row.supersedes,
-    createdAt: new Date(row.created_at).toISOString(),
-    createdBy: row.created_by,
-    lastSeq: Number(row.last_seq),
-  };
 }
 
 export async function repoStatus(client: pg.PoolClient, cfg: AppConfig) {

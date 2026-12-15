@@ -60,9 +60,9 @@ test('categories: extends / add / remove / override', () => {
   assert.throws(() => resolveCategories(BASE, { remove: ['nope'] }), /unknown category/);
   assert.throws(() => resolveCategories(BASE, { add: [BASE[3]] }), /already exists/);
   assert.throws(() => resolveCategories(BASE, { add: [cat('Bad-Id')] }), /invalid id/);
-  assert.throws(() => resolveCategories(BASE, { add: [{ id: 'x', label: 'X', color: '#000' } as any] }), /no default_action/);
-  assert.throws(() => resolveCategories(BASE, { override: { style: { id: 'other' } as any } }), /cannot change its id/);
-  assert.throws(() => resolveCategories(BASE, { extends: 'other' as any }), /extends/);
+  assert.throws(() => resolveCategories(BASE, { add: [{ id: 'x', label: 'X', color: '#000' } as never] }), /no default_action/);
+  assert.throws(() => resolveCategories(BASE, { override: { style: { id: 'other' } as never } }), /cannot change its id/);
+  assert.throws(() => resolveCategories(BASE, { extends: 'other' as never }), /extends/);
 });
 
 test('categories: structure, fact_check and example cannot be removed (SPEC §6.1)', () => {
