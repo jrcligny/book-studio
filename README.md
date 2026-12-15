@@ -51,11 +51,30 @@ The specifications are published at **[https://jrcligny.github.io/book-studio/](
 
 `site/` is an Astro site that reads `openspec/specs/**/spec.md`, the design docs, the event schema, and `example.jsonl` at build time. Nothing is copied into the site by hand. The build uses base path `/book-studio/` so asset and page links match a GitHub project site. `npm run build` inside `site/` also checks those links.
 
-The Pages workflow is [`deploy/workflows/pages.yml`](deploy/workflows/pages.yml). It is not under `.github/workflows/` because the token for this repository has no workflow scope. Activate it by hand:
+Two publish paths exist. The live site uses the branch below. The Actions workflow is the later replacement, once `pages.yml` is copied by hand.
+
+### Branch publish (in use)
+
+Pages deploys from the orphan branch `gh-pages`, folder `/` (root). That branch holds only the built site and a `.nojekyll` file, so GitHub Pages serves the files as-is and does not run Jekyll.
+
+After a spec or design-doc change, from a clean checkout of `main` that matches `origin/main`:
+
+```bash
+npm run validate:specs
+npm run publish:specs
+```
+
+`publish:specs` runs [`scripts/publish-specs.sh`](scripts/publish-specs.sh). The script runs `npm ci` and `npm run build` in `site/` with `SPECS_BASE=/book-studio`, then commits `site/dist` plus `.nojekyll` and pushes `gh-pages`. The first time, set **Settings → Pages → Deploy from a branch → `gh-pages` / root**. Later publishes only need the script. Pages rebuilds from the new branch tip, and the site updates when that build finishes.
+
+### Actions workflow (later)
+
+[`deploy/workflows/pages.yml`](deploy/workflows/pages.yml) builds the same site and deploys it with GitHub Actions. It is not under `.github/workflows/` because the token for this repository has no workflow scope. To switch:
 
 1. Copy `deploy/workflows/pages.yml` to `.github/workflows/pages.yml`, and copy `deploy/workflows/ci.yml` to `.github/workflows/ci.yml` if that file is not there yet.
-2. In the repository settings, open **Pages** and set the source to **GitHub Actions**.
-3. Push to `main` (or run the **pages** workflow). The site is served at `https://jrcligny.github.io/book-studio/`.
+2. In **Settings → Pages**, set the source to **GitHub Actions**.
+3. Push to `main`, or run the **pages** workflow. The site stays at `https://jrcligny.github.io/book-studio/`.
+
+Switching the source to GitHub Actions leaves the `gh-pages` branch unused. Pages then serves the workflow artifact, and further `publish:specs` pushes do not change the live site. Delete the branch once you no longer need that history.
 
 Build locally with `cd site && npm ci && npm run build`, then `npm run preview`. The preview is also under `/book-studio/`.
 
@@ -92,6 +111,7 @@ book-studio/
     exports/
   openspec/            # behavioral specs (source of truth) and change proposals
   site/                # GitHub Pages site generated from openspec/ and docs/
+  scripts/             # validate:specs and publish:specs (gh-pages)
   .devcontainer/
   deploy/workflows/  # CI and the books-repo reconcile Action; copy into .github/workflows by hand
 ```
