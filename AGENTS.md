@@ -6,31 +6,36 @@ Instructions for any coding agent working in this repository. `CLAUDE.md`, `.cur
 
 ```text
 book-studio/
-  packages/reader/       @jrcligny/reader — Markdown renderer, source map, book configuration
-  packages/anchoring/    content anchors (exact, prefix, suffix, fuzzy hunk, triage)
-  packages/platform/     ULID, event schema, canonical JSONL, read-only git mirror
-  modules/annotation/    Astro SSR UI, JSON API, MCP server (schema annotation)
-  site/                  GitHub Pages site generated from openspec/ and docs/
-  fixtures/books/        tiny book used by annotation tests
-  openspec/specs/        behavioral source of truth
-  openspec/changes/      in-flight OpenSpec changes
-  docs/annotations/      architecture narrative, event schema, example.jsonl
-  docs/adr/              decisions D1–D21
-  docs/deploy/           Coolify production notes
-  deploy/workflows/      CI and Pages workflows (copied into .github/workflows by hand)
-  deploy/                entrypoint used by the production image
+  src/modules/annotation/  Astro SSR UI, JSON API, MCP server (schema annotation)
+  src/modules/reading/     Markdown renderer, source map, book configuration, categories
+  src/shared/anchoring/    content anchors (exact, prefix, suffix, fuzzy hunk, triage), pure
+  src/shared/git/          read-only git mirror
+  src/config/              reads process.env once at startup
+  src/compose.ts           composition root (with src/compose/)
+  serve.ts, migrate.ts     production entry, one-off migration
+  sql/, public/            migrations, static assets
+  test/                    tests, one folder per module or shared kernel
+  site/                    GitHub Pages site generated from openspec/ and docs/
+  fixtures/books/          tiny book used by the tests
+  openspec/specs/          behavioral source of truth
+  openspec/changes/        in-flight OpenSpec changes
+  docs/annotations/        architecture narrative, event schema, example.jsonl
+  docs/adr/                decisions D1–D23
+  docs/deploy/             Coolify production notes
+  deploy/workflows/        CI and Pages workflows (copied into .github/workflows by hand)
+  deploy/                  entrypoint used by the production image
 ```
 
-`modules/annotation/src/` is the service:
+`src/modules/annotation/` is the service:
 
 ```text
 domain/            projection, state machine, entities, errors
 application/       one use case per file, depending on ports
 infrastructure/    Postgres, the git mirror, the filesystem, crypto
-interface/         HTTP, MCP, Astro pages, views
-config/            reads process.env once
-compose.ts         composition root
+interface/         HTTP, MCP, Astro pages, views, CLI client
 ```
+
+`src/config/` reads process.env once; `src/compose.ts` is the composition root.
 
 `interface/` reaches Postgres and git only through `compose.ts`. There is no `lib/`.
 
@@ -57,7 +62,7 @@ Dependencies point inward.
 - `compose.ts` is the only module under `src/` besides `infrastructure/` that may import `infrastructure/`.
 - `process.env` is read only in `config/`, once at startup, and the resulting object is passed in.
 
-`packages/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `@jrcligny/reader`. Thresholds are arguments, not environment reads.
+`src/shared/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `#modules/reading`. Thresholds are arguments, not environment reads.
 
 ## Code rules
 

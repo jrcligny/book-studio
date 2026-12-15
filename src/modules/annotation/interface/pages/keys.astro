@@ -1,0 +1,94 @@
+---
+import Shell from '../layouts/Shell.astro';
+import { shell } from '../view.ts';
+import { listApiKeys } from '../../../../compose.ts';
+const data = await shell(Astro.locals.config);
+const keys = await listApiKeys(Astro.locals.config);
+---
+<Shell title="API keys — Book Studio" shell={data}>
+  <main class="mx-auto max-w-3xl px-4 py-8">
+    <h1 class="text-2xl font-semibold tracking-tight">API keys</h1>
+    <p class="mt-1 text-sm text-muted-foreground">
+      A key is shown once. <code>mcp</code> calls <code>/mcp</code>. <code>ci</code> calls <code>POST /api/v1/reconcile</code>. The database stores the SHA-256 hash only.
+    </p>
+    <form id="new-key" class="mt-6 flex flex-wrap items-end gap-2">
+      <label class="text-sm">Name
+        <input name="name" required maxlength="80" class="mt-1 block h-9 rounded-md border bg-background px-3" />
+      </label>
+      <label class="text-sm">Role
+        <select name="role" class="mt-1 block h-9 rounded-md border bg-background px-2">
+          <option value="mcp">mcp</option>
+          <option value="ci">ci</option>
+        </select>
+      </label>
+      <button type="submit" class="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Create key</button>
+    </form>
+    <p id="key-error" class="mt-3 text-sm text-destructive"></p>
+    <div id="key-once" class="mt-3 hidden rounded-md border bg-muted/50 p-3 text-sm">
+      <p class="font-medium">Copy this key now. It will not be shown again.</p>
+      <code id="key-token" class="mt-2 block break-all font-mono text-xs"></code>
+    </div>
+    <table class="mt-8 w-full text-left text-sm">
+      <thead class="text-xs text-muted-foreground">
+        <tr>
+          <th class="py-2 font-medium">Name</th>
+          <th class="py-2 font-medium">Prefix</th>
+          <th class="py-2 font-medium">Role</th>
+          <th class="py-2 font-medium">Last used</th>
+          <th class="py-2 font-medium"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {keys.map((key) => (
+          <tr class="border-t">
+            <td class="py-2">{key.name}</td>
+            <td class="py-2 font-mono text-xs">{key.prefix}…</td>
+            <td class="py-2">{key.role}</td>
+            <td class="py-2 text-muted-foreground">{key.revoked_at ? 'revoked' : key.last_used_at ? key.last_used_at.slice(0, 16).replace('T', ' ') : 'never'}</td>
+            <td class="py-2 text-right">
+              {!key.revoked_at && <button type="button" class="rounded-md border px-2 py-1 text-xs" data-revoke={key.id}>Revoke</button>}
+            </td>
+          </tr>
+        ))}
+        {keys.length === 0 && <tr><td class="py-4 text-muted-foreground" colspan="5">No keys yet.</td></tr>}
+      </tbody>
+    </table>
+  </main>
+</Shell>
+<script>
+  const form = document.querySelector<HTMLFormElement>('#new-key');
+  const error = document.querySelector<HTMLElement>('#key-error');
+  const once = document.querySelector<HTMLElement>('#key-once');
+  const tokenEl = document.querySelector<HTMLElement>('#key-token');
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!form) return;
+    const name = (form.querySelector<HTMLInputElement>('[name=name]')?.value || '').trim();
+    const role = form.querySelector<HTMLSelectElement>('[name=role]')?.value;
+    const res = await fetch('/api/v1/keys', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-annot-request': '1' },
+      body: JSON.stringify({ name, role }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (error) error.textContent = body.error?.message || 'Could not create the key';
+      return;
+    }
+    if (error) error.textContent = '';
+    if (tokenEl) tokenEl.textContent = body.token;
+    once?.classList.remove('hidden');
+    form.reset();
+  });
+  document.body.addEventListener('click', async (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-revoke]');
+    if (!button?.dataset.revoke) return;
+    const res = await fetch(`/api/v1/keys/${button.dataset.revoke}/revoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-annot-request': '1' },
+      body: '{}',
+    });
+    if (res.ok) location.reload();
+    else if (error) error.textContent = 'Could not revoke the key';
+  });
+</script>

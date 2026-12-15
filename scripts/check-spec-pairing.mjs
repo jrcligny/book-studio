@@ -18,12 +18,12 @@ if (!compared) {
   process.exit(0);
 }
 
-const code = files.some((file) => file.startsWith('modules/') || file.startsWith('packages/'));
+const code = files.some((file) => file.startsWith('src/'));
 const docs = files.some((file) => file.startsWith('openspec/') || file.startsWith('docs/'));
 const skipped = process.env.NO_SPEC_CHANGE === 'true';
 if (code && !docs && !skipped) {
   console.log(
-    '::warning::modules or packages changed without openspec or docs. Add the no-spec-change label when that is intentional.',
+    '::warning::src changed without openspec or docs. Add the no-spec-change label when that is intentional.',
   );
 } else {
   console.log('spec pairing ok');

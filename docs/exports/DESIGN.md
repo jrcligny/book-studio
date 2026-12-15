@@ -12,15 +12,15 @@ Produce downloadable artifacts of a book (a print PDF, A4 revision sheets, and l
 
 ## 2. Layer and interface
 
-Add-ons sit in `addons/` (see the repository layout in the README). Each add-on is independent: it does not import `modules/annotation` or `modules/translation`, and another add-on does not import it.
+Add-ons sit in `addons/` (see the repository layout in the README). Each add-on is independent: it does not import `src/modules/annotation` or `src/modules/translation`, and another add-on does not import it.
 
 Common interface, in outline:
 
 ```ts
 type ExportInput = {
-  book: Book               // from packages/reader loaders (book.yml, books.yml)
+  book: Book               // from src/modules/reading loaders (book.yml, books.yml)
   config: unknown          // the add-on's entry under book.yml `exports:`
-  render: typeof render    // packages/reader: HTML, source map, glossary, anchors, Mermaid
+  render: typeof render    // src/modules/reading: HTML, source map, glossary, anchors, Mermaid
   files: (path: string) => string   // Markdown (and cheat-sheet sources) at a git SHA or working tree
 }
 
@@ -57,7 +57,7 @@ On `ML/pdf-du-livre`, `tools/pdf/` already produces a whole-book PDF for *De l'a
 
 **What must change when the add-on moves here:**
 
-- Replace pandoc with `packages/reader` (`render()`, the site model, `book.yml` / `books.yml` for the piece order, titles and language). Glossary links, heading anchors, cross-references, callouts and Mermaid then match the site, instead of a second typography.
+- Replace pandoc with `src/modules/reading` (`render()`, the site model, `book.yml` / `books.yml` for the piece order, titles and language). Glossary links, heading anchors, cross-references, callouts and Mermaid then match the site, instead of a second typography.
 - Read configuration from `exports.pdf` and `book.yml`, not from a README regex or a hard-coded file count.
 - Point Mermaid calibration at the reader's already-rendered diagrams (or at the same Mermaid version the reader uses), rather than injecting a private `mermaid.min.js` into a pandoc HTML page.
 - Take the title and subtitle from the book catalog, including an English title once `i18n.en` exists (section 6).
@@ -75,13 +75,13 @@ The builder must call the shared reader on each cheat-sheet Markdown file (so co
 
 ## 5. CI, distribution and the reader
 
-A workflow in **`ai-generated-books`** (not designed in detail here) runs the enabled add-ons on the default branch, or on a release tag, using the published `packages/reader` and the add-on packages from `book-studio`. Artifacts go to a **GitHub Release** and, optionally, to a stable path on GitHub Pages (for example `<base>/<book-id>/downloads/`).
+A workflow in **`ai-generated-books`** (not designed in detail here) runs the enabled add-ons on the default branch, or on a release tag, using the published `src/modules/reading` and the add-on packages from `book-studio`. Artifacts go to a **GitHub Release** and, optionally, to a stable path on GitHub Pages (for example `<base>/<book-id>/downloads/`).
 
 The reader shows **Download PDF** and **Cheat sheet** links when `exports:` is enabled and the artifact exists (reader SPEC §2.2). Missing artifacts are omitted, not shown as broken links. The links are part of the site chrome (English), not of the book text.
 
 ## 6. Translation, later and decoupled
 
-An English PDF or an English cheat-sheet collection is a later idea. The add-on receives a locale and reads `i18n/en/` (and English cheat-sheet sources, if any) through the same reader. It does not import `modules/translation`. If the files are not in git yet, it produces nothing for that locale. Cheat-sheet *content* in English is a translation task, not an export task.
+An English PDF or an English cheat-sheet collection is a later idea. The add-on receives a locale and reads `i18n/en/` (and English cheat-sheet sources, if any) through the same reader. It does not import `src/modules/translation`. If the files are not in git yet, it produces nothing for that locale. Cheat-sheet *content* in English is a translation task, not an export task.
 
 ## 7. Priority
 

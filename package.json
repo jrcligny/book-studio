@@ -8,25 +8,25 @@
     "node": ">=22.18"
   },
   "imports": {
-    "#shared/anchoring": "./packages/anchoring/src/index.ts",
-    "#platform": "./packages/platform/src/index.ts",
-    "#modules/reading": "./packages/reader/src/index.ts"
+    "#shared/anchoring": "./src/shared/anchoring/index.ts",
+    "#shared/git": "./src/shared/git/index.ts",
+    "#modules/reading": "./src/modules/reading/index.ts"
   },
   "scripts": {
     "dev": "astro dev --host 0.0.0.0 --port 3000",
     "build": "astro build",
-    "start": "node --experimental-strip-types modules/annotation/serve.ts",
-    "migrate": "node --experimental-strip-types modules/annotation/migrate.ts",
-    "annot": "node --experimental-strip-types modules/annotation/src/cli.ts",
+    "start": "node --experimental-strip-types serve.ts",
+    "migrate": "node --experimental-strip-types migrate.ts",
+    "annot": "node --experimental-strip-types src/modules/annotation/interface/cli.ts",
     "typecheck": "tsc --noEmit && astro check",
     "lint": "eslint .",
-    "arch": "depcruise --config .dependency-cruiser.cjs packages modules",
+    "arch": "depcruise --config .dependency-cruiser.cjs src",
     "policy": "node scripts/check-policy.mjs",
     "validate:specs": "node scripts/validate-specs.mjs",
     "publish:specs": "bash scripts/publish-specs.sh",
-    "test": "node --experimental-strip-types --test packages/anchoring/test/*.test.ts packages/platform/test/*.test.ts modules/annotation/test/*.test.ts",
-    "test:reader": "node --experimental-strip-types --test packages/reader/test/*.test.ts",
-    "test:coverage": "c8 --check-coverage --lines 82 --reporter=text --include 'modules/annotation/src/**/*.ts' node --experimental-strip-types --test modules/annotation/test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/shared/*/*.test.ts test/annotation/*.test.ts",
+    "test:reader": "node --experimental-strip-types --test test/reading/*.test.ts",
+    "test:coverage": "c8 --check-coverage --lines 82 --reporter=text --include 'src/modules/annotation/**/*.ts' --include 'src/config/**/*.ts' --include 'src/compose.ts' --include 'src/compose/**/*.ts' --exclude 'src/modules/annotation/infrastructure/canonical-jsonl.ts' --exclude 'src/modules/annotation/infrastructure/event-schema.ts' --exclude 'src/modules/annotation/infrastructure/ids.ts' node --experimental-strip-types --test test/annotation/*.test.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.15",

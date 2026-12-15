@@ -16,4 +16,4 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 cd /app
-exec node --experimental-strip-types ./modules/annotation/serve.ts
+exec node --experimental-strip-types ./serve.ts

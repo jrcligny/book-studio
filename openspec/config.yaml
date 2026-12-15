@@ -2,9 +2,9 @@ schema: spec-driven
 
 context: |
   jrcligny/book-studio is the MIT monorepo for the studio around the French
-  AI-generated books in jrcligny/ai-generated-books. It holds packages/reader,
-  packages/anchoring, packages/platform, modules/annotation, and the planned
-  modules/translation and addons (PDF, cheat sheets).
+  AI-generated books in jrcligny/ai-generated-books. It holds src/modules/reading,
+  src/shared/anchoring, src/shared/git, src/modules/annotation, and the planned
+  src/modules/translation and addons (PDF, cheat sheets).
 
   openspec/specs/ is the behavioral source of truth and must stay in sync with
   the code. Architecture and design narrative stay in docs/. Decisions D1–D21

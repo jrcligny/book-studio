@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Status: implemented in `packages/anchoring` and used by the annotation module on reconcile and capture.
+Status: implemented in `src/shared/anchoring` and used by the annotation module on reconcile and capture.
 
 An annotation is tied to a passage the way a diff hunk is. The quote plus the context before and after it is the identity of the anchor. A stored character position is only a hint. The algorithm, thresholds, and triage rules are specified here and in [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §5 and §9. Starting thresholds are configuration, not a second source of truth (decision record §17 item 15).
 
@@ -24,7 +24,7 @@ A passage anchor MUST be identified by `exact`, `prefix`, and `suffix` taken fro
 - **AND** only then maps the confirmed range into the rendered page
 
 ### Requirement: Context bounds
-Prefix and suffix SHALL be taken from the normalised source immediately beside `exact`, preferring complete lines. The default bounds MUST be 3 lines, at least 32 code points, and at most 200 code points. At the edge of a file the context MAY be shorter. These bounds MUST be the defaults of `packages/anchoring` and MAY be overridden by the documented environment variables.
+Prefix and suffix SHALL be taken from the normalised source immediately beside `exact`, preferring complete lines. The default bounds MUST be 3 lines, at least 32 code points, and at most 200 code points. At the edge of a file the context MAY be shorter. These bounds MUST be the defaults of `src/shared/anchoring` and MAY be overridden by the documented environment variables.
 
 #### Scenario: Short neighbouring lines
 - **GIVEN** a quote whose neighbouring lines are shorter than 32 code points
@@ -118,5 +118,5 @@ The service MUST NOT automatically rewrite a `book` or `cross_chapter` annotatio
 ## Related
 
 - Normative algorithm and thresholds: [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §5 and §9
-- Library: `packages/anchoring`
+- Library: `src/shared/anchoring`
 - Who runs re-anchoring: [reconcile](../reconcile/spec.md)

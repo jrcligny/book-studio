@@ -1,93 +1,75 @@
 /** @type {import('dependency-cruiser').IConfiguration} */
+const FRAMEWORK = ['^node:', '^(fs|path|crypto|os|util|child_process|http|https|net|tls)$', '^pg$', '^astro$', '(^|/)node_modules/(pg|astro)(/|$)'];
+
 module.exports = {
   forbidden: [
     {
       name: 'no-circular',
       severity: 'error',
-      comment: 'No cycles. This rule already holds, so it is an error.',
-      from: { path: '^(packages|modules)/', pathNot: '\\.(test|spec)\\.ts$' },
+      comment: 'No cycles.',
+      from: { path: '^src/' },
       to: { circular: true },
     },
     {
       name: 'anchoring-no-framework',
       severity: 'error',
-      comment: 'Anchoring must not import pg, astro, or node:*. This already holds for src/.',
-      from: { path: '^packages/anchoring/src/' },
-      to: {
-        path: ['^node:', '^pg$', '^astro$', '(^|/)node_modules/(pg|astro)(/|$)'],
-      },
+      comment: 'src/shared/anchoring is a pure library: no pg, astro, or node:*.',
+      from: { path: '^src/shared/anchoring/' },
+      to: { path: FRAMEWORK },
     },
     {
-      name: 'anchoring-no-reader',
+      name: 'shared-no-modules',
       severity: 'error',
-      comment: 'Anchoring must not import @jrcligny/reader. normalizeSource lives here.',
-      from: { path: '^packages/anchoring/' },
-      to: {
-        path: [
-          '^@jrcligny/reader',
-          '(^|/)packages/reader/',
-          '(^|/)node_modules/@jrcligny/reader(/|$)',
-        ],
-      },
+      comment: 'Shared kernels never import a module.',
+      from: { path: '^src/shared/' },
+      to: { path: '^src/modules/' },
     },
     {
       name: 'domain-pure',
       severity: 'error',
-      comment:
-        'domain/ stays pure: no pg, astro, node, the reader, or any outer annotation layer.',
-      from: { path: '^modules/annotation/src/domain/' },
+      comment: 'annotation domain/ stays pure: no I/O, no reading module, no outer layer.',
+      from: { path: '^src/modules/annotation/domain/' },
       to: {
         path: [
-          '^node:',
-          '^(fs|path|crypto|os|util|child_process|http|https|net|tls)$',
-          '^pg$',
-          '^astro$',
-          '^@jrcligny/reader',
-          '(^|/)node_modules/(pg|astro)(/|$)',
-          '(^|/)packages/reader/',
-          '(^|/)node_modules/@jrcligny/reader(/|$)',
-          '^modules/annotation/src/(application|infrastructure|interface|config|compose)/',
-          '^modules/annotation/src/compose\\.ts$',
+          ...FRAMEWORK,
+          '^src/modules/reading/',
+          '^src/modules/annotation/(application|infrastructure|interface)/',
+          '^src/(config|compose)/',
+          '^src/compose\\.ts$',
         ],
       },
     },
     {
       name: 'application-no-framework',
       severity: 'error',
-      comment: 'application/ depends on domain/ and ports only.',
-      from: { path: '^modules/annotation/src/application/' },
+      comment: 'annotation application/ depends on domain/, ports, and pure shared code only.',
+      from: { path: '^src/modules/annotation/application/' },
       to: {
         path: [
-          '^node:',
-          '^pg$',
-          '^astro$',
-          '^@jrcligny/reader',
-          '(^|/)node_modules/(pg|astro)(/|$)',
-          '(^|/)packages/reader/',
-          '(^|/)node_modules/@jrcligny/reader(/|$)',
-          '^modules/annotation/src/(infrastructure|interface|config|compose)/',
-          '^modules/annotation/src/compose\\.ts$',
+          ...FRAMEWORK,
+          '^src/modules/reading/',
+          '^src/modules/annotation/(infrastructure|interface)/',
+          '^src/(config|compose)/',
+          '^src/compose\\.ts$',
         ],
       },
     },
     {
       name: 'interface-no-infrastructure',
       severity: 'error',
-      comment:
-        'interface/ must not import infrastructure/. The composition root (src/compose.ts) sits outside interface/ and is the only allowed bridge.',
-      from: { path: '^modules/annotation/src/interface/' },
-      to: { path: '^modules/annotation/src/infrastructure/' },
+      comment: 'interface/ must not import infrastructure/. src/compose.ts is the only bridge.',
+      from: { path: '^src/modules/annotation/interface/' },
+      to: { path: '^src/modules/annotation/infrastructure/' },
     },
     {
       name: 'infrastructure-only-from-composition',
       severity: 'error',
-      comment:
-        'Outside infrastructure/, only the composition root may import it. interface/, application/, domain/, and config/ have no exception.',
+      comment: 'Outside infrastructure/, only the composition root may import it.',
       from: {
-        path: '^modules/annotation/src/',
-        pathNot: '^modules/annotation/src/(infrastructure/|compose\\.ts$|compose/)',
+        path: '^src/',
+        pathNot: '^src/(modules/annotation/infrastructure/|compose\\.ts$|compose/)',
       },
-      to: { path: '^modules/annotation/src/infrastructure/' },
+      to: { path: '^src/modules/annotation/infrastructure/' },
     },
   ],
   options: {

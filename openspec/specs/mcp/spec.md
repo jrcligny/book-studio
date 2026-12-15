@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Status: MVP tools implemented at `POST /mcp` in `modules/annotation`.
+Status: MVP tools implemented at `POST /mcp` in `src/modules/annotation`.
 
 Grok reads annotations and records verdicts through a Model Context Protocol server on Streamable HTTP. The AI proposes. A human in book-studio decides. The tool list, the batch rules, and the authentication notes are in [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §11. Creating annotations through MCP is a later version, not this server.
 

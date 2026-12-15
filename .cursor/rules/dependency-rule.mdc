@@ -1,6 +1,6 @@
 ---
 description: Clean Architecture dependency rule for book-studio
-globs: modules/**/*.ts,packages/**/*.ts
+globs: src/**/*.ts
 alwaysApply: false
 ---
 
@@ -10,5 +10,5 @@ Follow the Dependency Rule in [AGENTS.md](../../AGENTS.md).
 - `application/` depends only on `domain/` and ports.
 - `infrastructure/` implements ports. `interface/` calls use cases and maps `DomainError` to HTTP.
 - `process.env` is read only in `config/`, once at startup.
-- `packages/anchoring` does not import `pg`, `astro`, `node:*`, or `@jrcligny/reader`.
+- `src/shared/anchoring` does not import `pg`, `astro`, `node:*`, or `#modules/reading`.
 - No `any` in `domain/` or `application/`. Functions stay within 40 lines and files within 300.

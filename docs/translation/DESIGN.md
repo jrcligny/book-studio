@@ -24,7 +24,7 @@ Facts about the current corpus (measured on `feat/reader` at `fa980fa`, prose ou
 - **Pilot.** The first chapter translated by hand, before any code, is Chapter 3 of *De l'assistant à l'agent* (`construire-agent-conversationnel/04-ch03.md`, piece id `chapter-3`). See section 2.3.
 - **English book slugs.** Book slugs are translated in English URLs. Piece ids (`chapter-3`, `preface`, `glossary`, …) stay identical. See section 11.1.
 - **Code and prompts.** Code examples and quoted prompts are translated into English. French string literals, comments, prompts and identifiers become translatable; a fenced block is one segment. See section 3.3.
-- **Where it lives.** The translation feature is implemented in `jrcligny/book-studio`, as the `modules/translation` module (section 0.3).
+- **Where it lives.** The translation feature is implemented in `jrcligny/book-studio`, as the `src/modules/translation` module (section 0.3).
 - **Two modules.** Translation and annotation are separate modules. They share only the reader, the anchoring library and a thin platform layer. Neither imports the other (section 0.3).
 - **Priority.** Translation is built after the reader, the annotation MVP, and the export add-ons. The Chapter 3 pilot remains the first translation *step*, but it is not the next work on the repository (section 16).
 - **Credit.** Each English book has a colophon: “Translated by Jean-Rémy Cligny. AI-assisted review.” No origin proportions are shown (section 11.6).
@@ -49,14 +49,14 @@ Facts about the current corpus (measured on `feat/reader` at `fa980fa`, prose ou
 
 | Piece | Owner |
 |---|---|
-| Renderer, source maps, site shell | `packages/reader` |
-| Content-based anchors (exact + prefix + suffix, fuzzy hunk apply, triage primitives) | `packages/anchoring` |
-| Access JWT, git mirror, ULID, event-envelope helpers | `packages/platform` |
-| Annotation tables, events, UI routes, MCP tools | `modules/annotation` (Postgres schema `annotation`) |
-| Translation tables, events, UI routes, MCP tools | `modules/translation` (Postgres schema `translation`) |
+| Renderer, source maps, site shell | `src/modules/reading` |
+| Content-based anchors (exact + prefix + suffix, fuzzy hunk apply, triage primitives) | `src/shared/anchoring` |
+| Access JWT, git mirror, ULID, event-envelope helpers | `src/shared/git` |
+| Annotation tables, events, UI routes, MCP tools | `src/modules/annotation` (Postgres schema `annotation`) |
+| Translation tables, events, UI routes, MCP tools | `src/modules/translation` (Postgres schema `translation`) |
 | Book PDF, cheat sheets | `addons/*` (see [exports DESIGN](../exports/DESIGN.md)) |
 
-**Neither module imports the other.** Shared behaviour goes down into `packages/*`. A translation worker does not call annotation code to re-anchor, and an annotation worker does not call translation code to mark a segment stale. They may both run in the same cluster and the same Postgres instance; they still use separate schemas, job tables and MCP tool sets.
+**Neither module imports the other.** Shared behaviour goes down into `src/shared/*`. A translation worker does not call annotation code to re-anchor, and an annotation worker does not call translation code to mark a segment stale. They may both run in the same cluster and the same Postgres instance; they still use separate schemas, job tables and MCP tool sets.
 
 Annotations on translated text are described in section 12.4: the annotation module sees a file path, not a translation object.
 
@@ -611,7 +611,7 @@ An annotation on translated text is an ordinary annotation (annotation SPEC §5 
 
 - The target `source` is the path of that file, for example `<book>/i18n/en/03-ch02.md`.
 - An optional `lang` field (`fr` by default, `en` here) is a denormalised filter, derived from the path (`i18n/<lang>/`) when the path matches, otherwise `fr`. The annotation module does not read translation state, lock files or `tr_*` tables to set it.
-- Re-anchoring and triage use `packages/anchoring` on that file's text, as for any other Markdown file. When the English file changes, those annotations go through the usual triage; the translation module's stale queue on the same commit is a separate event stream.
+- Re-anchoring and triage use `src/shared/anchoring` on that file's text, as for any other Markdown file. When the English file changes, those annotations go through the usual triage; the translation module's stale queue on the same commit is a separate event stream.
 - Translation-oriented categories, if wanted, live as book configuration in the books repository (`<book>/i18n/en/annotation-categories.yml`), which the annotation loader already knows how to merge (annotation SPEC §6.1). A suggested set is MQM-inspired: `mistranslation`, `omission`, `addition`, `untranslated`, `terminology`, `register`, `typography`, `locale`, `fluency`, plus `translator_query` on the French side (2.2).
 - Side-by-side display of the French source next to an English annotation belongs in the **translation** UI, which may read the annotation module's API (the annotation module is allowed to be called over HTTP, like any client). The annotation UI itself does not open translation tables. A convention — the French file is the same path with `i18n/en/` removed — is enough if a later annotation view wants a hint, and is still not an import.
 
@@ -619,7 +619,7 @@ This only works because published translations are files in git (section 5). An 
 
 ## 13. Data model
 
-Same conventions as the annotation SPEC (§4): an append-only events table with a JSON Schema payload, projections updated in the same transaction by one write function, idempotency keys, optimistic `expected_seq`. The tables live in a Postgres schema named **`translation`**, not beside the annotation tables and not in the same schema. Shared helpers (ULID, envelope, write path) come from `packages/platform`. The annotation module's tables are not referenced.
+Same conventions as the annotation SPEC (§4): an append-only events table with a JSON Schema payload, projections updated in the same transaction by one write function, idempotency keys, optimistic `expected_seq`. The tables live in a Postgres schema named **`translation`**, not beside the annotation tables and not in the same schema. Shared helpers (ULID, envelope, write path) come from `src/shared/git`. The annotation module's tables are not referenced.
 
 ### 13.1 Tables
 
@@ -742,16 +742,16 @@ Sizes are relative effort (S: days, M: one to two weeks, L: several weeks), for 
 |---|---|---|---|---|
 | **T0. Pilot** | Chapter 3 of `construire-agent-conversationnel` (`04-ch03.md`) translated by hand into `i18n/en/` (plain Markdown, no tool), including the system prompt and the Mermaid diagram; the style guide `i18n/en/STYLE.md`; the glossary `i18n.en` blocks for that book; measured throughput and pain list. | No | S | A real throughput figure, and enough experience to answer the remaining questions in section 17 that are about effort. |
 | **T1. Files and the CLI** | Segmenter and `assembleTarget` (a fence is one `code` / `code-output` segment); lock file; `reader check --i18n` (parity, hard checks, stale report, Python/JSON parse, runnable listings of section 3.3); `bs-i18n status`, `init`; English slugs and titles in `books.yml` (section 11.1), redirect pages from `/en/<book-id>/`, `hreflang` and the switcher map; English entries in `reader.yml`; glossary schema 2, the code-term map, and `gen-glossary --lang en`; the English site build. | **No** | M to L | An English chapter translated in Codespaces with any editor is validated in CI and published at `/en/<english-slug>/…` on GitHub Pages. |
-| **T2. Translation workspace** | `modules/translation`: schema `translation`, segment registry and `segment_reconcile` job, file ingestion, drafts, the translate view (side by side, iPad), glossary and memory panels, progress dashboards, the stale queue with bulk confirmation, patch-bundle publishing. | Yes | L | The owner translates a chapter entirely in the translation app; a French edit produces a correct stale queue; a published chapter round-trips through git. |
+| **T2. Translation workspace** | `src/modules/translation`: schema `translation`, segment registry and `segment_reconcile` job, file ingestion, drafts, the translate view (side by side, iPad), glossary and memory panels, progress dashboards, the stale queue with bulk confirmation, patch-bundle publishing. | Yes | L | The owner translates a chapter entirely in the translation app; a French edit produces a correct stale queue; a published chapter round-trips through git. |
 | **T3. Review, AI, publishing** | Self-review view; annotations on `i18n/en/*.md` created through the annotation API (section 12.4, no import of the annotation module's internals); MCP checker tool set (section 14); PR publishing with the dedicated `i18n/**` GitHub identity (section 5.5; D7 amended for this module). | Yes | M | A translated chapter is self-reviewed, can be annotated as a file, the AI checker has proposed findings that the owner has triaged, and the chapter is published by PR. |
 
 A later, optional addition — not a phase of this plan — is an offline editing buffer for the iPad. A PO or XLIFF export, if it ever becomes useful, can wait for the same reason. An English book PDF is an **export add-on** pointed at `i18n/en/`, not work for this module ([exports DESIGN](../exports/DESIGN.md) §6).
 
-Dependencies: T1 uses `packages/reader`; T2 uses `packages/anchoring` and `packages/platform` (not the annotation module's queue); T3 talks to annotation, if at all, through its public API.
+Dependencies: T1 uses `src/modules/reading`; T2 uses `src/shared/anchoring` and `src/shared/git` (not the annotation module's queue); T3 talks to annotation, if at all, through its public API.
 
 ## 17. Open questions for the owner
 
-Recorded in section 0.1 and removed from this list: English only, `en-US`; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, as a module distinct from annotation, with no external translation tool and no PO or XLIFF requirement; the pilot is Chapter 3 of `construire-agent-conversationnel` (section 2.3) and is a later step; English book slugs are translated (section 11.1); code examples and quoted prompts are translated (section 3.3); the implementation lives in `jrcligny/book-studio` (`modules/translation`); credit is a per-book colophon (“Translated by Jean-Rémy Cligny. AI-assisted review.”, no proportions); phase T3 uses a dedicated GitHub identity that only opens pull requests on branches touching `i18n/**` (D7 amended for this module; T2 keeps the patch bundle); a substantive change confirmed `still_valid` drops back to `translated` and needs a fresh self-review; partial publication of a chapter is allowed; the English edition follows the O'Reilly guide, with title case for heading levels A and B.
+Recorded in section 0.1 and removed from this list: English only, `en-US`; Jean-Rémy translates alone; the AI is a review-only checker, on by default, via MCP; everything is built in book-studio, as a module distinct from annotation, with no external translation tool and no PO or XLIFF requirement; the pilot is Chapter 3 of `construire-agent-conversationnel` (section 2.3) and is a later step; English book slugs are translated (section 11.1); code examples and quoted prompts are translated (section 3.3); the implementation lives in `jrcligny/book-studio` (`src/modules/translation`); credit is a per-book colophon (“Translated by Jean-Rémy Cligny. AI-assisted review.”, no proportions); phase T3 uses a dedicated GitHub identity that only opens pull requests on branches touching `i18n/**` (D7 amended for this module; T2 keeps the patch bundle); a substantive change confirmed `still_valid` drops back to `translated` and needs a fresh self-review; partial publication of a chapter is allowed; the English edition follows the O'Reilly guide, with title case for heading levels A and B.
 
 1. **Confirm the rendering of a partially translated chapter?** The default, already written into section 11.2, is: untranslated or stale segments render in French, with a visible “not yet translated” marker and `lang="fr"`, and the chapter shows translation progress. Is that the presentation you want, or should a partial chapter be shown some other way (for example, hiding untranslated blocks, or leaving stale English in place)?
 

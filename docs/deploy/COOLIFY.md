@@ -141,23 +141,23 @@ The Action sends `Authorization: Bearer`. The body never resolves an annotation.
 
 ## Service layout
 
-The image starts `modules/annotation/serve.ts`. Under `modules/annotation/src/`:
+The image starts `serve.ts` at the repository root. Under `src/modules/annotation/`:
 
 - `domain/` is the projection and the state machine.
 - `application/` is one use case per file, behind ports.
 - `infrastructure/` is Postgres, the git mirror, the filesystem, and crypto.
 - `interface/` is HTTP, MCP, and the Astro pages.
-- `config/` reads the environment once.
-- `compose.ts` is the composition root. The interface does not import infrastructure directly.
+- `src/config/` reads the environment once.
+- `src/compose.ts` is the composition root. The interface does not import infrastructure directly.
 
 There is no `lib/`.
 
 ## Migrations
 
-Startup applies every file in `modules/annotation/sql/` inside a transaction and an advisory lock. The SQL is idempotent (`IF NOT EXISTS`, and the api-key table the same way). To run it once by hand inside the image:
+Startup applies every file in `sql/` inside a transaction and an advisory lock. The SQL is idempotent (`IF NOT EXISTS`, and the api-key table the same way). To run it once by hand inside the image:
 
 ```text
-node --experimental-strip-types modules/annotation/migrate.ts
+node --experimental-strip-types migrate.ts
 ```
 
 ## Local development

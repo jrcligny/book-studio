@@ -9,7 +9,7 @@ Book PDF and chapter cheat sheets are independent add-ons. They consume the shar
 ## Requirements
 
 ### Requirement: One Markdown pipeline
-An add-on MUST build artifacts from `packages/reader` output and the book configuration. It MUST NOT parse chapter Markdown with pandoc, markdown-it, or a private pipeline. Book content SHALL stay in `jrcligny/ai-generated-books`. The toolchain SHALL live in this repository under `addons/`.
+An add-on MUST build artifacts from `src/modules/reading` output and the book configuration. It MUST NOT parse chapter Markdown with pandoc, markdown-it, or a private pipeline. Book content SHALL stay in `jrcligny/ai-generated-books`. The toolchain SHALL live in this repository under `addons/`.
 
 #### Scenario: PDF build of a chapter
 - **GIVEN** a book whose pieces are listed in `book.yml`
@@ -18,7 +18,7 @@ An add-on MUST build artifacts from `packages/reader` output and the book config
 - **AND** piece order comes from `book.yml`, not from a README link regex
 
 ### Requirement: Add-ons do not import modules
-`addons/pdf` and `addons/cheatsheet` MUST NOT import `modules/annotation` or `modules/translation`. They MAY depend on `packages/reader` and on files read at a git SHA. An English artifact MUST be the same add-on pointed at `i18n/en/` when those files exist, and it MUST produce nothing for that locale when they do not.
+`addons/pdf` and `addons/cheatsheet` MUST NOT import `src/modules/annotation` or `src/modules/translation`. They MAY depend on `src/modules/reading` and on files read at a git SHA. An English artifact MUST be the same add-on pointed at `i18n/en/` when those files exist, and it MUST produce nothing for that locale when they do not.
 
 #### Scenario: English files absent
 - **GIVEN** a book with no `i18n/en/` tree

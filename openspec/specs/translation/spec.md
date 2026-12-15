@@ -4,12 +4,12 @@
 
 Status: specified, not built. It is a later phase, after the reader, the annotation MVP, and the export add-ons.
 
-A human produces a manual English edition of each French book. Git holds the published Markdown. A future `modules/translation` holds drafts and workflow. The AI is a checker only. The design, including the open rendering question, is [docs/translation/DESIGN.md](../../../docs/translation/DESIGN.md). This spec records the decisions already made so implementation does not reopen them.
+A human produces a manual English edition of each French book. Git holds the published Markdown. A future `src/modules/translation` holds drafts and workflow. The AI is a checker only. The design, including the open rendering question, is [docs/translation/DESIGN.md](../../../docs/translation/DESIGN.md). This spec records the decisions already made so implementation does not reopen them.
 
 ## Requirements
 
 ### Requirement: English only, built here
-The only target language SHALL be English (`en-US` spelling, path and URL segment `en`). The data model MUST keep a `lang` field so a later language does not require a new schema, and no other language SHALL be designed now. The work MUST be implemented in this repository as `modules/translation`. No external CAT tool and no PO or XLIFF exchange SHALL be required.
+The only target language SHALL be English (`en-US` spelling, path and URL segment `en`). The data model MUST keep a `lang` field so a later language does not require a new schema, and no other language SHALL be designed now. The work MUST be implemented in this repository as `src/modules/translation`. No external CAT tool and no PO or XLIFF exchange SHALL be required.
 
 #### Scenario: A second language is requested
 - **GIVEN** the current translation contract
@@ -40,7 +40,7 @@ After a human saves a segment, an AI checker MAY propose findings through MCP. T
 - **THEN** no such tool exists
 
 ### Requirement: Separate module
-`modules/translation` MUST NOT import `modules/annotation`, and the annotation module MUST NOT import it. They MAY share `packages/reader`, `packages/anchoring`, and `packages/platform`. Annotations on a translated file SHALL use the file path, as in the annotations spec.
+`src/modules/translation` MUST NOT import `src/modules/annotation`, and the annotation module MUST NOT import it. They MAY share `src/modules/reading`, `src/shared/anchoring`, and `src/shared/git`. Annotations on a translated file SHALL use the file path, as in the annotations spec.
 
 #### Scenario: Stale translation and re-anchor
 - **GIVEN** a default-branch commit that changes both a French chapter and its English file

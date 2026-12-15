@@ -55,7 +55,7 @@ walk(root, (path) => {
   failures.push(`${relative(root, path)} uses green, emerald, or lime`);
 });
 
-const serviceRoots = ['modules/annotation', 'packages/platform', 'packages/anchoring', 'deploy'];
+const serviceRoots = ['src', 'deploy'];
 const writePattern = /octokit|api\.github\.com|git push|['"]git['"]\s*,\s*['"]push['"]/;
 const codeExt = new Set(['.ts', '.tsx', '.mjs', '.js', '.sh', '.mjs']);
 

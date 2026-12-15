@@ -10,25 +10,32 @@ The books themselves stay in `ai-generated-books`; this repository only reads th
 
 ## Features
 
-- **Reader** (`packages/reader`): one Markdown renderer, with a source map from every rendered character back to the `.md` source. It renders the reading view of the annotation app.
-- **Annotations** (`modules/annotation`): review remarks stored as append-only events in Postgres, with per-book categories, threads, triage, verdicts and a JSONL export.
-- **Anchoring** (`packages/anchoring`): anchors are the quote plus its surrounding context, like a diff hunk, so annotations survive edits. When a passage cannot be matched with confidence, the annotation goes to triage instead of being attached to the wrong place.
+- **Reader** (`src/modules/reading`): one Markdown renderer, with a source map from every rendered character back to the `.md` source. It renders the reading view of the annotation app.
+- **Annotations** (`src/modules/annotation`): review remarks stored as append-only events in Postgres, with per-book categories, threads, triage, verdicts and a JSONL export.
+- **Anchoring** (`src/shared/anchoring`): anchors are the quote plus its surrounding context, like a diff hunk, so annotations survive edits. When a passage cannot be matched with confidence, the annotation goes to triage instead of being attached to the wrong place.
 - **Reconcile on merge**: a GitHub Action in the books repository calls `POST /api/v1/reconcile` when a pull request is merged (no polling); a manual "Reconcile now" control is the fallback. A merge never resolves annotations.
 - **MCP for AI agents**: `POST /mcp` lets an agent list and read annotations, read the anchored passage, comment, record a verdict and start a batch. It authenticates with an API key (`bks_…`) created on the `/keys` page.
 - **Authentication**: in production, humans sign in through oauth2-proxy (GitHub login, allowlist) behind Traefik; the local dev mode is refused in production.
 
 ## Architecture
 
-One npm package with one strict `tsconfig.json` and no workspaces (Node ≥ 22.18, decision D22). Folders are reached through the `imports` map of `package.json` (`#shared/anchoring`, `#modules/reading`, `#platform`):
+One npm package with one strict `tsconfig.json` and no workspaces (Node ≥ 22.18, decision D22). Code lives under `src/`; cross-folder imports use the `imports` map of `package.json` (`#shared/anchoring`, `#shared/git`, `#modules/reading`):
 
 ```text
 book-studio/
-  packages/
-    reader/            #modules/reading — Markdown renderer, source map, book configuration
-    anchoring/         content-based anchors: exact, prefix, suffix, fuzzy hunk, triage
-    platform/          ULID, event schema, canonical JSONL, read-only git mirror
-  modules/
-    annotation/        Astro SSR UI, JSON API, MCP server, API keys (Postgres schema `annotation`)
+  src/
+    modules/
+      annotation/      Astro SSR UI, JSON API, MCP server, API keys (Postgres schema `annotation`)
+      reading/         Markdown renderer, source map, book configuration, categories
+    shared/
+      anchoring/       content-based anchors: exact, prefix, suffix, fuzzy hunk, triage (pure)
+      git/             read-only git mirror of the books repository
+    config/            the only code that reads process.env, once at startup
+    compose.ts         composition root (with compose/)
+  serve.ts, migrate.ts production entry and one-off migration
+  sql/                 Postgres migrations
+  public/              static assets of the app
+  test/                tests, one folder per module or shared kernel
   site/                GitHub Pages site generated from openspec/ and docs/
   fixtures/books/      tiny book used by the tests and the dev stack
   openspec/            behavioral specs (source of truth) and change proposals
@@ -37,19 +44,19 @@ book-studio/
   scripts/             validate:specs, policy checks, publish:specs
 ```
 
-Planned, not present yet: `modules/translation` and `addons/` (PDF, cheat sheets).
+Planned, not present yet: `src/modules/translation` and the export add-ons (PDF, cheat sheets).
 
-### Clean Architecture in `modules/annotation`
+### Clean Architecture in `src/modules/annotation`
 
 ```text
-modules/annotation/src/
+src/modules/annotation/
   domain/            projection, state machine, entities, typed errors — pure
   application/       one use case per file, depending on ports
-  infrastructure/    Postgres, git mirror, filesystem, crypto
-  interface/         HTTP routes, MCP, Astro pages and views
-  config/            reads process.env once at startup
-  compose.ts         composition root: wires interface to infrastructure
-  compose/           wiring helpers used by compose.ts
+  infrastructure/    Postgres, git mirror, filesystem, crypto, event schema, ids
+  interface/         HTTP routes, MCP, Astro pages and views, CLI client
+src/config/          reads process.env once at startup
+src/compose.ts       composition root: wires interface to infrastructure
+src/compose/         wiring helpers used by compose.ts
 ```
 
 Dependencies point inward. `interface/` reaches Postgres and git only through `compose.ts`.
@@ -73,11 +80,11 @@ The rules are enforced by `npm run arch` (dependency-cruiser) and described in [
 
 | Domain | What it contracts | Code |
 |---|---|---|
-| [reader](openspec/specs/reader/spec.md) | Renderer, source map, book configuration | `packages/reader` |
-| [annotations](openspec/specs/annotations/spec.md) | Events, projection, categories, identity | `modules/annotation` |
-| [anchoring](openspec/specs/anchoring/spec.md) | Content hunks and triage | `packages/anchoring` |
-| [reconcile](openspec/specs/reconcile/spec.md) | Default-branch advance | `modules/annotation` |
-| [mcp](openspec/specs/mcp/spec.md) | The AI tool channel | `modules/annotation` |
+| [reader](openspec/specs/reader/spec.md) | Renderer, source map, book configuration | `src/modules/reading` |
+| [annotations](openspec/specs/annotations/spec.md) | Events, projection, categories, identity | `src/modules/annotation` |
+| [anchoring](openspec/specs/anchoring/spec.md) | Content hunks and triage | `src/shared/anchoring` |
+| [reconcile](openspec/specs/reconcile/spec.md) | Default-branch advance | `src/modules/annotation` |
+| [mcp](openspec/specs/mcp/spec.md) | The AI tool channel | `src/modules/annotation` |
 | [exports](openspec/specs/exports/spec.md) | PDF and cheat sheets (not built) | later |
 | [translation](openspec/specs/translation/spec.md) | Manual English edition (not built) | later |
 

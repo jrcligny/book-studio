@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Status: implemented in `packages/reader`, used by the annotation app.
+Status: implemented in `src/modules/reading`, used by the annotation app.
 
 The reader is the one Markdown renderer of book-studio. It renders a chapter for the annotation reading view, maps every displayed character of an annotatable block back to the normalised Markdown source, loads the book structure, and resolves annotation categories. It never stores annotations. The details are in [docs/reader/SPEC.md](../../../docs/reader/SPEC.md); decisions are D11, D19, D22, and D23 in [docs/adr](../../../docs/adr/README.md).
 

@@ -6,9 +6,10 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY astro.config.mjs tsconfig.json ./
-COPY packages ./packages
-COPY modules ./modules
+COPY astro.config.mjs tsconfig.json serve.ts migrate.ts ./
+COPY src ./src
+COPY sql ./sql
+COPY public ./public
 # The event schema is read at runtime to validate every appended event.
 COPY docs/annotations/annotation-event.schema.json ./docs/annotations/annotation-event.schema.json
 RUN npm run build \

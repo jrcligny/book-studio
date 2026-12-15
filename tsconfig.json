@@ -11,17 +11,15 @@
     "baseUrl": ".",
     "paths": {
       "@/*": [
-        "./modules/annotation/src/interface/*"
+        "./src/modules/annotation/interface/*"
       ]
     }
   },
   "include": [
     ".astro/types.d.ts",
-    "packages/*/src",
-    "packages/*/test",
-    "modules/annotation/src",
-    "modules/annotation/test",
-    "modules/annotation/*.ts"
+    "src",
+    "test",
+    "*.ts"
   ],
   "exclude": [
     "dist",
