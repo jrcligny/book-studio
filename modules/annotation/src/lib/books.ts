@@ -12,7 +12,7 @@ import {
 } from '@jrcligny/reader';
 import { captureQuote, cpLen, locateQuote, reanchor, zoneRange, sectionRange, type Quote } from '@book-studio/anchoring';
 import type { AppConfig } from './config.ts';
-import { HttpError } from './errors.ts';
+import { Validation } from './errors.ts';
 
 const trees = new Map<string, string>();
 
@@ -66,15 +66,15 @@ const RESERVED = new Set(['PLAN.md', 'STYLE.md', 'README.md', 'plan.md', 'style.
 
 export function assertAnnotatable(root: string, source: string): { book: string; file: string; lang: string } {
   const parts = source.split('/');
-  if (parts.length < 2) throw new HttpError(422, 'invalid_input', 'source must be a chapter path');
+  if (parts.length < 2) throw new Validation('source must be a chapter path');
   const book = parts[0];
   const rest = parts.slice(1);
   const baseName = rest[rest.length - 1];
-  if (RESERVED.has(baseName)) throw new HttpError(422, 'invalid_input', `${baseName} is not annotatable`);
+  if (RESERVED.has(baseName)) throw new Validation(`${baseName} is not annotatable`);
   let lang = 'fr';
   let file = rest.join('/');
   if (rest[0] === 'i18n') {
-    if (rest.length < 3) throw new HttpError(422, 'invalid_input', 'i18n path is incomplete');
+    if (rest.length < 3) throw new Validation('i18n path is incomplete');
     lang = rest[1];
     file = rest.slice(2).join('/');
   }
@@ -82,13 +82,13 @@ export function assertAnnotatable(root: string, source: string): { book: string;
   try {
     books = listBooks(root);
   } catch (err) {
-    throw new HttpError(422, 'invalid_input', (err as Error).message);
+    throw new Validation((err as Error).message);
   }
   const entry = books.find((b) => b.id === book || b.dir === book);
-  if (!entry) throw new HttpError(422, 'invalid_input', `unknown book ${book}`);
+  if (!entry) throw new Validation(`unknown book ${book}`);
   const model = loadBook(root, entry);
   const files = new Set(chaptersOf(model).map((c) => c.file));
-  if (!files.has(file)) throw new HttpError(422, 'invalid_input', `${file} is not a chapter in ${book}/book.yml`);
+  if (!files.has(file)) throw new Validation(`${file} is not a chapter in ${book}/book.yml`);
   return { book: entry.id, file, lang };
 }
 
@@ -98,7 +98,7 @@ export function categoriesAt(root: string, book: string): Category[] {
 
 export function readSource(cfg: AppConfig, sha: string, source: string): string {
   const text = mirrorOf(cfg).show(sha, source);
-  if (text == null) throw new HttpError(422, 'invalid_input', `file not found at ${sha.slice(0, 7)}: ${source}`);
+  if (text == null) throw new Validation(`file not found at ${sha.slice(0, 7)}: ${source}`);
   return normalizeSource(text);
 }
 
@@ -134,13 +134,13 @@ export interface BuiltPassage {
 export function buildPassage(sourceText: string, start: number, end: number, cfg: AppConfig): BuiltPassage {
   const captured = captureQuote(sourceText, start, end, cfg.thresholds);
   if (cpLen(captured.exact) > 2000) {
-    throw new HttpError(422, 'invalid_input', 'selection is longer than 2000 code points; use scope section');
+    throw new Validation('selection is longer than 2000 code points; use scope section');
   }
   if (cpLen(captured.exact) < 12 && !(captured.prefix && captured.suffix)) {
-    throw new HttpError(422, 'invalid_input', 'selection is too short');
+    throw new Validation('selection is too short');
   }
   if (captured.ambiguous) {
-    throw new HttpError(422, 'ambiguous', 'this passage occurs more than once; extend the selection');
+    throw new Validation('this passage occurs more than once; extend the selection', 'ambiguous');
   }
   return {
     quote: { exact: captured.exact, prefix: captured.prefix, suffix: captured.suffix },

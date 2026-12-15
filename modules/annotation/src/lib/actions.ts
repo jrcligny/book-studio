@@ -11,7 +11,7 @@ import {
   treeAt,
 } from './books.ts';
 import type { AppConfig } from './config.ts';
-import { HttpError } from './errors.ts';
+import { NotFound, Validation } from './errors.ts';
 import type { Projection } from './projection.ts';
 import { appendEvent, envelope, ensureRepo, getAnnotation } from './store.ts';
 
@@ -24,15 +24,15 @@ function optNum(value: unknown): number | null {
 }
 
 function requireSha(cfg: AppConfig, sha: string): void {
-  if (!/^[0-9a-f]{40}$/.test(sha)) throw new HttpError(422, 'invalid_input', 'sha must be 40 hex characters');
-  if (!mirrorOf(cfg).isAncestor(sha)) throw new HttpError(422, 'sha_not_default_branch', 'sha is not on the default branch');
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Validation('sha must be 40 hex characters');
+  if (!mirrorOf(cfg).isAncestor(sha)) throw new Validation('sha is not on the default branch', 'sha_not_default_branch');
 }
 
 function categoryOrThrow(root: string, book: string, id: string, creating: boolean) {
   const list = categoriesAt(root, book);
   const cat = list.find((c) => c.id === id);
-  if (!cat) throw new HttpError(422, 'invalid_input', `category ${id} is not in the book's list`);
-  if (creating && cat.deprecated) throw new HttpError(422, 'invalid_input', `category ${id} is deprecated`);
+  if (!cat) throw new Validation(`category ${id} is not in the book's list`);
+  if (creating && cat.deprecated) throw new Validation(`category ${id} is deprecated`);
   return cat;
 }
 
@@ -44,19 +44,19 @@ export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, pr
   requireSha(cfg, baseSha);
   const scope = body.scope as string;
   if (!['passage', 'section', 'chapter', 'book', 'cross_chapter'].includes(scope)) {
-    throw new HttpError(422, 'invalid_input', 'unknown scope');
+    throw new Validation('unknown scope');
   }
   let book = body.book as string | undefined;
   let target: Record<string, unknown> | undefined;
   let targets: unknown[] | undefined;
   if (scope === 'book') {
-    if (!book) throw new HttpError(422, 'invalid_input', 'book is required');
+    if (!book) throw new Validation('book is required');
     target = { kind: 'book', book };
   } else if (scope === 'cross_chapter') {
-    throw new HttpError(422, 'invalid_input', 'cross_chapter capture is not in the MVP UI; send targets through a later revision');
+    throw new Validation('cross_chapter capture is not in the MVP UI; send targets through a later revision');
   } else {
     const source = str(body.source);
-    if (!source) throw new HttpError(422, 'invalid_input', 'source is required');
+    if (!source) throw new Validation('source is required');
     const root = treeAt(cfg, baseSha);
     const info = assertAnnotatable(root, source);
     book = info.book;
@@ -74,8 +74,8 @@ export async function createAnnotation(client: pg.PoolClient, cfg: AppConfig, pr
       };
     } else if (scope === 'section') {
       const heading = body.heading_path as string[];
-      if (!heading?.length) throw new HttpError(422, 'invalid_input', 'heading_path is required');
-      if (!sectionRange(text, heading)) throw new HttpError(422, 'invalid_input', 'heading path was not found');
+      if (!heading?.length) throw new Validation('heading_path is required');
+      if (!sectionRange(text, heading)) throw new Validation('heading path was not found');
       target = { kind: 'section', source, heading_path: heading };
     } else {
       target = { kind: 'chapter', source };
@@ -105,7 +105,7 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
   authorize(principal, type === 'reanchored' ? 'reanchored' : type);
   const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
   const current = await getAnnotation(client, id);
-  if (!current) throw new HttpError(404, 'not_found', 'annotation not found');
+  if (!current) throw new NotFound('annotation not found');
   const fields: Record<string, unknown> = {};
   if (type === 'commented') {
     fields.body = body.body;
@@ -127,7 +127,7 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
     fields.base_sha = body.base_sha || mirrorOf(cfg).tip();
     requireSha(cfg, String(fields.base_sha));
     if (body.decision === 'keep' || body.target) fields.target = body.target ?? current.target;
-    if (body.decision === 'keep' && !fields.target) throw new HttpError(422, 'invalid_input', 'keep requires a target');
+    if (body.decision === 'keep' && !fields.target) throw new Validation('keep requires a target');
     for (const key of ['body', 'category', 'action', 'severity', 'acceptance_criteria', 'suggested_text', 'style_rule', 'tags', 'note'] as const) {
       if (body[key] != null) fields[key] = body[key];
     }
@@ -157,7 +157,7 @@ export async function postEvent(client: pg.PoolClient, cfg: AppConfig, principal
     fields.surrounding = body.surrounding ?? 'unchanged';
     fields.target = body.target ?? current.target;
   } else {
-    throw new HttpError(422, 'invalid_input', `unsupported event type ${type}`);
+    throw new Validation(`unsupported event type ${type}`);
   }
   const event = envelope(principal, type, id, fields);
   const result = await appendEvent(client, {
@@ -195,13 +195,13 @@ export async function recordVerdict(client: pg.PoolClient, cfg: AppConfig, princ
   const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
   const annotationId = str(body.annotation_id);
   const current = await getAnnotation(client, annotationId);
-  if (!current) throw new HttpError(404, 'not_found', 'annotation not found');
+  if (!current) throw new NotFound('annotation not found');
   const proposed = str(body.proposed_resolved_in_sha);
   if (proposed) requireSha(cfg, proposed);
   if (body.batch_id) {
     const batch = await client.query(`SELECT annotation_ids FROM annotation.batches WHERE batch_id = $1`, [body.batch_id]);
-    if (!batch.rowCount) throw new HttpError(422, 'not_in_batch', 'batch is not registered');
-    if (!batch.rows[0].annotation_ids.includes(body.annotation_id)) throw new HttpError(422, 'not_in_batch', 'annotation is not in the batch');
+    if (!batch.rowCount) throw new Validation('batch is not registered', 'not_in_batch');
+    if (!batch.rows[0].annotation_ids.includes(body.annotation_id)) throw new Validation('annotation is not in the batch', 'not_in_batch');
   }
   const fields: Record<string, unknown> = { body: body.justification || body.body, verdict: body.verdict };
   for (const key of ['batch_id', 'commit_sha', 'proposed_resolved_in_sha', 'pr', 'pr_url'] as const) {

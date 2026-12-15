@@ -1,3 +1,5 @@
+import { InvalidState } from './errors.ts';
+
 /**
  * Pure projection of one annotation (SPEC §7.3). The write path and
  * `annot rebuild-projection` both call this function.
@@ -229,33 +231,33 @@ export function foldEvents(events: { seq: number; book: string; payload: Event }
   return map;
 }
 
-/** Transition check of SPEC §7.2. Throws Error with a code prefix. */
+/** Transition check of SPEC §7.2. Throws InvalidState when the event is refused. */
 export function assertTransition(state: Projection, event: Event): void {
   const human = event.actor?.kind === 'human';
   if (['resolved', 'reopened', 'triaged', 'recategorized'].includes(event.type) && !human) {
-    throw new Error('invalid_state: only a human can resolve, reopen, triage or recategorize');
+    throw new InvalidState('only a human can resolve, reopen, triage or recategorize');
   }
   if (event.type === 'status_changed') {
-    if (state.triage === 'needed') throw new Error('invalid_state: triage is required before a status change');
-    if (event.from !== state.status) throw new Error(`invalid_state: from is ${event.from}, current status is ${state.status}`);
-    if (state.status === 'resolved') throw new Error('invalid_state: a resolved annotation cannot change status this way');
+    if (state.triage === 'needed') throw new InvalidState('triage is required before a status change');
+    if (event.from !== state.status) throw new InvalidState(`from is ${event.from}, current status is ${state.status}`);
+    if (state.status === 'resolved') throw new InvalidState('a resolved annotation cannot change status this way');
   }
   if (event.type === 'resolved' || (event.type === 'triaged' && event.decision === 'resolve')) {
-    if (state.status === 'resolved') throw new Error('invalid_state: already resolved');
+    if (state.status === 'resolved') throw new InvalidState('already resolved');
   }
   if (event.type === 'triaged' && state.triage !== 'needed') {
-    throw new Error('invalid_state: triage is not needed');
+    throw new InvalidState('triage is not needed');
   }
   if (event.type === 'reopened' && state.status !== 'resolved') {
-    throw new Error('invalid_state: only a resolved annotation can be reopened');
+    throw new InvalidState('only a resolved annotation can be reopened');
   }
   if (event.type === 'recategorized') {
-    if (state.status === 'resolved') throw new Error('invalid_state: resolved annotation');
-    if (state.triage === 'needed') throw new Error('invalid_state: change the category with a modify triage');
-    if (event.from !== state.category) throw new Error('invalid_state: from does not match the current category');
-    if (event.to === state.category) throw new Error('invalid_state: category is unchanged');
+    if (state.status === 'resolved') throw new InvalidState('resolved annotation');
+    if (state.triage === 'needed') throw new InvalidState('change the category with a modify triage');
+    if (event.from !== state.category) throw new InvalidState('from does not match the current category');
+    if (event.to === state.category) throw new InvalidState('category is unchanged');
   }
   if (event.type === 'reanchored' && event.actor?.kind === 'human' && event.method !== 'manual') {
-    throw new Error('invalid_state: a human re-anchor uses method manual');
+    throw new InvalidState('a human re-anchor uses method manual');
   }
 }

@@ -4,7 +4,7 @@ import { reanchor, type Quote, type ReanchorInput, type ReanchorResult } from '@
 import { authorize, type Principal } from './auth.ts';
 import { bookTitle, mirrorOf, treeAt, categoriesAt } from './books.ts';
 import type { AppConfig } from './config.ts';
-import { HttpError } from './errors.ts';
+import { Conflict } from './errors.ts';
 import type { Projection } from './projection.ts';
 import { appendEvent, envelope, ensureRepo, projectionFromRow, usedCategories } from './store.ts';
 
@@ -24,7 +24,7 @@ export async function reconcile(client: pg.PoolClient, cfg: AppConfig, principal
   authorize(principal, 'reconcile');
   const repo = await ensureRepo(client, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
   const lock = await client.query(`SELECT pg_try_advisory_xact_lock($1) AS ok`, [repo.id]);
-  if (!lock.rows[0].ok) throw new HttpError(409, 'conflict', 'a reconcile is already running');
+  if (!lock.rows[0].ok) throw new Conflict('a reconcile is already running');
   const git = mirrorOf(cfg);
   const tip = git.moveToTip();
   const state = await client.query(`SELECT processed_sha, category_alert FROM annotation.repo_state WHERE repo_id = $1 FOR UPDATE`, [repo.id]);
@@ -38,7 +38,7 @@ export async function reconcile(client: pg.PoolClient, cfg: AppConfig, principal
     return { processed_sha: processed, tip, first: false, reanchored: 0, merged_pull_requests: merged, category_alert: state.rows[0].category_alert };
   }
   if (!git.isAncestor(processed)) {
-    throw new HttpError(409, 'conflict', 'processed SHA is not an ancestor of the default-branch tip');
+    throw new Conflict('processed SHA is not an ancestor of the default-branch tip');
   }
   const commits = git.log(processed, tip);
   const batches = await client.query(`SELECT batch_id, annotation_ids, source FROM annotation.batches WHERE repo_id = $1 AND state = 'open'`, [repo.id]);

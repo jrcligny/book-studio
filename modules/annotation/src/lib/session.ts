@@ -1,5 +1,5 @@
 import { DEFAULT_LOGOUT_URL, type AppConfig } from './config.ts';
-import { HttpError, httpError } from './errors.ts';
+import { mapError, requestIdOf } from './errors.ts';
 
 /**
  * shadcn ghost control, colored with the JRC auth palette (indigo on slate).
@@ -201,7 +201,7 @@ export function renderAuthErrorPage(opts: {
 
 /** UI-route auth failure. HTML for a browser; plain text otherwise. API routes do not use this. */
 export function uiAuthFailure(request: Request, err: unknown, cfg: AppConfig): Response {
-  const mapped = err instanceof HttpError ? err : httpError(err);
+  const mapped = mapError(err, requestIdOf(request.headers.get('x-request-id')));
   const cache = { 'cache-control': 'no-store' };
   const browser = acceptsHtml(request.headers.get('accept'));
   if (browser && (mapped.status === 401 || mapped.status === 403)) {
