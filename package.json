@@ -11,6 +11,7 @@
   ],
   "scripts": {
     "validate:specs": "node scripts/validate-specs.mjs",
+    "publish:specs": "bash scripts/publish-specs.sh",
     "test": "npm run test -w @book-studio/anchoring && npm run test -w @book-studio/platform && npm run test -w @book-studio/annotation",
     "test:reader": "npm run test -w @jrcligny/reader",
     "dev": "npm run dev -w @book-studio/annotation",
