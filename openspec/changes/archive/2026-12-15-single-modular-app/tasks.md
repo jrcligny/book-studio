@@ -25,7 +25,7 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Architecture requirements leave `openspec/specs/*` for ADRs and docs
-- [ ] 4.2 README, `AGENTS.md`, agent pointers, `docs/annotations/SPEC.md` drift
-- [ ] 4.3 The specs site still builds
-- [ ] 4.4 `npm run validate:specs` passes, then archive the change
+- [x] 4.1 Architecture requirements leave `openspec/specs/*` for ADRs and docs
+- [x] 4.2 README, `AGENTS.md`, agent pointers, `docs/annotations/SPEC.md` drift
+- [x] 4.3 The specs site still builds
+- [x] 4.4 `npm run validate:specs` passes, then archive the change

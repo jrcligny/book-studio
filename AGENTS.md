@@ -44,6 +44,7 @@ The books stay in `jrcligny/ai-generated-books`. This repo does not contain them
 
 ## Non-negotiable rules
 
+- **OpenSpec is behavior only.** `openspec/specs/*` and OpenSpec changes describe what users and clients can observe. Architecture, layout, layers, and dependency rules go in ADRs (`docs/adr/`), this file, and the README. A pure refactor needs no OpenSpec delta.
 - **Specs stay in sync.** A behavior change updates `openspec/specs/*` and, when the annotation contract is involved, `docs/annotations/SPEC.md` in the same pull request. Run `npm run validate:specs`.
 - **Never write `.github/workflows/`.** The token has no workflow scope. Edit `deploy/workflows/` and say in the PR that the owner copies the file by hand.
 - **UI.** shadcn/ui, light and dark mode. Accent is ink, slate, and blue. Never green, emerald, or lime.
@@ -66,6 +67,8 @@ Dependencies point inward.
 `src/shared/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `#modules/reading`. Thresholds are arguments, not environment reads. `src/shared/git` takes its paths and environment as parameters and never changes `process.env`.
 
 Module and kernel boundaries:
+
+- `annotation` and the later `translation` module never import each other (ADR 0016). Export add-ons under `addons/` import only the reading module, never `annotation` or `translation`, and bring no Markdown parser of their own (ADR 0011, [docs/exports/DESIGN.md](docs/exports/DESIGN.md) §2).
 
 - Outside `src/modules/reading`, import it only through `#modules/reading` (pure), `#modules/reading/server` (adds the file loaders), or `#modules/reading/browser` (source-map helpers). Never `domain/` or `infrastructure/` directly.
 - Outside a shared kernel, import it only through its `index.ts` (`#shared/anchoring`, `#shared/git`). `src/shared` never imports `src/modules`.
@@ -93,4 +96,4 @@ npm run typecheck && npm run lint && npm run arch && npm test && npm run validat
 
 ## Decisions
 
-D1–D21 live in [docs/adr/](docs/adr/README.md). `docs/annotations/SPEC.md` §3.1 is the index. Do not drop a decision by shortening a spec: link the ADR.
+D1–D23 live in [docs/adr/](docs/adr/README.md). `docs/annotations/SPEC.md` §3.1 is the index. Do not drop a decision by shortening a spec: link the ADR.

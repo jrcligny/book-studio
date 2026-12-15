@@ -4,7 +4,7 @@
 
 Status: specified, not built. It is a later phase, after the reader, the annotation MVP, and the export add-ons.
 
-A human produces a manual English edition of each French book. Git holds the published Markdown. A future `src/modules/translation` holds drafts and workflow. The AI is a checker only. The design, including the open rendering question, is [docs/translation/DESIGN.md](../../../docs/translation/DESIGN.md). This spec records the decisions already made so implementation does not reopen them.
+A human produces a manual English edition of each French book. Git holds the published Markdown. A future translation workflow in book-studio holds drafts. The AI is a checker only. The design, including the open rendering question, is [docs/translation/DESIGN.md](../../../docs/translation/DESIGN.md). This spec records the decisions already made so implementation does not reopen them.
 
 ## Requirements
 
@@ -38,15 +38,6 @@ After a human saves a segment, an AI checker MAY propose findings through MCP. T
 - **GIVEN** the translation MCP tool list
 - **WHEN** a client looks for a tool that writes the target text
 - **THEN** no such tool exists
-
-### Requirement: Separate module
-`src/modules/translation` MUST NOT import `src/modules/annotation`, and the annotation module MUST NOT import it. They MAY share `src/modules/reading`, `src/shared/anchoring`, and `src/shared/git`. Annotations on a translated file SHALL use the file path, as in the annotations spec.
-
-#### Scenario: Stale translation and re-anchor
-- **GIVEN** a default-branch commit that changes both a French chapter and its English file
-- **WHEN** both workers run
-- **THEN** each writes only its own events
-- **AND** neither calls the other
 
 ### Requirement: Git is the published text
 Published English text MUST be Markdown in the books repository at `<book>/i18n/en/<file>.md`, with the same block skeleton as the source, plus a lock file of source hashes. Postgres SHALL hold drafts, workflow, review, and memory. The edition MUST stay readable without the service.
@@ -113,11 +104,11 @@ French URLs MUST stay `/<book-id>/<piece>/`. English URLs SHALL be `/en/<english
 - **THEN** the target uses the English book slug and the piece id `chapter-3`
 
 ### Requirement: Publishing credential is phase T3
-Phase T2 MUST publish with a patch bundle and MUST NOT need a GitHub write credential. Phase T3 MAY open pull requests with an identity that can write only branches touching `i18n/**`. That identity MUST NOT be used by the annotation module to write the books repository.
+Phase T2 MUST publish with a patch bundle and MUST NOT need a GitHub write credential. Phase T3 MAY open pull requests with an identity that can write only branches touching `i18n/**`. That identity MUST NOT be used by the annotation service to write the books repository.
 
 #### Scenario: Annotation service still cannot push
 - **GIVEN** the translation publishing identity
-- **WHEN** the annotation module reconciles
+- **WHEN** the annotation service reconciles
 - **THEN** it still uses a read-only deploy key
 - **AND** it does not open a pull request
 

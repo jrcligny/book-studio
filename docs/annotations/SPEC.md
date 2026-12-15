@@ -2,9 +2,9 @@
 
 Behavioral requirements that stay in sync with the code are the OpenSpec files [annotations](../../openspec/specs/annotations/spec.md), [anchoring](../../openspec/specs/anchoring/spec.md), [reconcile](../../openspec/specs/reconcile/spec.md), and [MCP](../../openspec/specs/mcp/spec.md). This document remains the architecture record, including §18. Decisions D1–D23 are in [docs/adr/](../adr/README.md) and indexed in §3.1. Where an older sentence and §18 disagree, §18 and the OpenSpec requirement describe what the code does.
 
-Status: draft, schema version `1.0`. This document lives in `jrcligny/book-studio`. The annotation service it describes is not implemented yet. The reader library that today lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)) will move to `src/modules/reading` in this repository (decision, section 3.5). Until that move, only that library exists: the renderer, the source map, the category loader and the static category checks. This document defines the architecture, the data model, the rules and the integrations that the service must follow.
+Status: draft, schema version `1.0`. This document lives in `jrcligny/book-studio`. The annotation MVP it describes is implemented in this repository (`src/modules/annotation`) and deployed with Coolify ([docs/deploy/COOLIFY.md](../deploy/COOLIFY.md)). The reader is `src/modules/reading` in the same application (decisions D19, D22). Parts of this document describe the earlier design (k3s, Flux, Cloudflare, a published reader package, a Pages site); those parts are marked superseded where they matter, and section 16.3 lists the current state.
 
-Architecture in one sentence: **a Postgres database owned by an annotation service is the source of truth; the service runs as one Coolify container behind Traefik on `book-studio.jrc-solutions.ovh`, humans sign in through oauth2-proxy, machines use API keys, a GitHub Action in the books repository notifies it of new default-branch commits, it renders the books with the same reader as the GitHub Pages site, fills a triage queue for the human, and offers the same data to Grok through an MCP server; JSONL exists only as an export format.** Annotations are not stored in the book repository. The k3s and Cloudflare Tunnel picture in section 13 is the earlier design (superseded 2026-12-14, section 14).
+Architecture in one sentence: **a Postgres database owned by an annotation service is the source of truth; the service runs as one Coolify container behind Traefik on `book-studio.jrc-solutions.ovh`, humans sign in through oauth2-proxy, machines use API keys, a GitHub Action in the books repository notifies it of new default-branch commits, it renders the books with its reader module, fills a triage queue for the human, and offers the same data to Grok through an MCP server; JSONL exists only as an export format.** Annotations are not stored in the book repository. The k3s and Cloudflare Tunnel picture in section 13 is the earlier design (superseded 2026-12-14, section 14).
 
 Language: this specification, the JSON Schema and all technical documentation are in English. The books stay in French, so quoted text (`exact`, `prefix`, `suffix`) is French. Annotation comments (`body`, `acceptance_criteria`, `suggested_text`, thread replies) are editorial content and may be written in French.
 
@@ -12,13 +12,13 @@ Related files:
 
 - [`annotation-event.schema.json`](annotation-event.schema.json): JSON Schema (draft 2020-12) for one event. It is the contract of the `payload` column of the events table and of every line of a JSONL export. These files live in this repository (section 3.5).
 - [`example.jsonl`](example.jsonl): sample **export** on Chapter 2 of *Fondamentaux du Machine Learning* (Appendix A)
-- [`annotations/categories.base.yml`](https://github.com/jrcligny/ai-generated-books/blob/feat/reader/annotations/categories.base.yml): base list of annotation categories (in the books repository, on `feat/reader`)
-- [`../reader/SPEC.md`](../reader/SPEC.md): specification of the reader (renderer, source map, site URLs, endpoints, annotation-app mode, published package)
-- [`tools/reader/README.md`](https://github.com/jrcligny/ai-generated-books/blob/feat/reader/tools/reader/README.md): reader commands and usage (code still in the books repository, on `feat/reader`)
+- [`annotations/categories.base.yml`](https://github.com/jrcligny/ai-generated-books/blob/main/annotations/categories.base.yml): base list of annotation categories (in the books repository)
+- [`../reader/SPEC.md`](../reader/SPEC.md): specification of the reader (renderer, source map, book configuration, categories)
+- [`src/modules/reading/README.md`](../../src/modules/reading/README.md): the reader module and its tests
 - [`../translation/DESIGN.md`](../translation/DESIGN.md): design of the later translation module (a sibling of this one, not part of it)
 - [`../exports/DESIGN.md`](../exports/DESIGN.md): design of the export add-ons (PDF, cheat sheets)
 
-This repository is `jrcligny/book-studio`. It owns the specifications and will hold the implementation, as a monorepo of packages, modules and add-ons (section 3.5). The reader **code** moves to `src/modules/reading` in this repository (decision D19). Until the move is done, it still lives in the books repository (`tools/reader`).
+This repository is `jrcligny/book-studio`. It owns the specifications and the implementation, as one application organized in modules (decision D22, section 3.5).
 
 Marking: **proposal** means a recommendation the owner has been told about and has not formally decided. Everything else in the infrastructure sections is a decision.
 
@@ -125,14 +125,14 @@ Why not keep JSONL in the repository (the previous design): the journals needed 
 |---|---|
 | oauth2-proxy and Traefik | Human login. Supersedes the Cloudflare Access row drawn above (2026-12-14, section 14). |
 | `cloudflared` | Deployment in the cluster. Outbound tunnel to Cloudflare; routes the app hostnames to the `annot-app` Service (section 13.3). |
-| `annot-app` | HTTP: reading view and triage UI (reader in app mode), JSON API, the MCP endpoint, export endpoint. Checks the proxy header or a Bearer API key (section 14). Stateless. |
+| `annot-app` | HTTP: reading view and triage UI, JSON API, the MCP endpoint, export endpoint. Checks the proxy header or a Bearer API key (section 14). Stateless. |
 | `annot-worker` | Consumes the Postgres job queue: `advance_default` after a reconcile request (the books-repository Action, or Reconcile now). May run in the same image as `annot-app` with another entrypoint. |
 | Postgres | Events, projections, jobs, batches, reconcile state. |
 | Mirror | Bare clone (`git clone --mirror`) used to read Markdown and configuration at a given SHA (section 5.5). A cache, rebuildable. |
 | CronJobs | JSONL snapshot, materialized view refresh (section 13.1). |
 | Flux | Reconciles the cluster from the service repository (section 13.2). |
 
-Technology constraints: TypeScript on Node ≥ 22.18, so the service can use the published reader package (`render`, `normalizeSource`, source map functions, loaders; reader SPEC §14); Postgres ≥ 16; the job queue is Postgres (`FOR UPDATE SKIP LOCKED`), no Redis or broker.
+Technology constraints: TypeScript on Node ≥ 22.18; the reader is a module of the same application, imported directly (D22; there is no published package, D23); Postgres ≥ 16; no Redis or broker. Today reconcile runs inside the request (`POST /api/v1/reconcile`, one at a time) and there is no separate `annot-worker` process; the deployment is one Coolify container ([docs/deploy/COOLIFY.md](../deploy/COOLIFY.md)).
 
 ### 3.3 Where each thing lives
 
@@ -143,9 +143,9 @@ Technology constraints: TypeScript on Node ≥ 22.18, so the service can use the
 | Events and projections of annotations | Postgres | Source of truth |
 | Jobs, batches, reconcile state (`processed_sha`) | Postgres | Operational state |
 | Text at a given SHA | Mirror (cache) | Derived from git |
-| Re-anchoring thresholds, principal allowlist, limits | Helm values (ConfigMap), in the service repository | Service configuration (sections 9.2, 14.3) |
-| Manifests, chart, Flux configuration | Service repository | GitOps (section 13.2) |
-| Secrets | SOPS-encrypted in the service repository, decrypted by Flux into Kubernetes Secrets | Section 13.4 |
+| Re-anchoring thresholds, principal allowlist, limits | Environment variables of the Coolify application, read once by `src/config` | Service configuration (sections 9.2, 14.3; [docs/deploy/COOLIFY.md](../deploy/COOLIFY.md)) |
+| Build and deployment | `Dockerfile` and `deploy/` in this repository; Coolify builds the image from `main` | D14 and D20 are superseded (Coolify, 2026-12-14) |
+| Secrets | Coolify environment variables, never in git | [docs/deploy/COOLIFY.md](../deploy/COOLIFY.md) |
 | Backups and JSONL snapshots | OVH Object Storage (recommended), S3 API | Section 15 |
 
 ### 3.4 API surface
@@ -154,8 +154,8 @@ All JSON endpoints are under `/api/v1`. Every route except `GET /healthz`, `GET 
 
 | Method and path | Purpose |
 |---|---|
-| `GET /<book>/<piece>/?ref=<sha>` | Reading view with highlights and capture (reader SPEC §12). `ref` defaults to the processed default-branch SHA |
-| `GET /<book>/<piece>/page.json?ref=…`, `GET /<book>/categories.json?ref=…` | Reader endpoints (reader SPEC §2.4), served dynamically at `ref` |
+| `GET /<book>/<piece>` | Reading view with highlights and capture, at the processed default-branch SHA. A `ref` parameter is not implemented |
+| `GET /api/v1/books`, `GET /api/v1/books/{id}/categories` | Books and the resolved category list of a book at the books tip. The static `page.json` and `categories.json` endpoints were dropped with the Pages site (D23) |
 | `GET /triage` | Triage queue of the default branch (section 9.7) |
 | `GET /api/v1/whoami` | The validated identity: principal, mapped `actor`, role (section 14.3) |
 | `GET /api/v1/annotations?book&chapter&status&category&triage&anchor_state` | Projection, filtered |
@@ -169,9 +169,9 @@ All JSON endpoints are under `/api/v1`. Every route except `GET /healthz`, `GET 
 | `POST /mcp` (and `GET /mcp`) | MCP server, Streamable HTTP (section 11.8) |
 | `GET /healthz`, `GET /readyz` | Liveness and readiness. Unauthenticated (section 14). `GET /metrics` requires the proxy header |
 
-### 3.5 Repositories, GitOps and the reader package
+### 3.5 Repositories and layout
 
-This repository, `jrcligny/book-studio`, **owns the specifications** (this document, the [reader specification](../reader/SPEC.md), the [translation design](../translation/DESIGN.md) and the [exports design](../exports/DESIGN.md)), the event schema and the sample export. The implementation lives here as well, as a monorepo of packages, modules and add-ons. There is no `tools/annot/` in the books repository.
+This repository, `jrcligny/book-studio`, **owns the specifications** (this document, the [reader specification](../reader/SPEC.md), the [translation design](../translation/DESIGN.md) and the [exports design](../exports/DESIGN.md)), the event schema and the sample export. The implementation lives here as well: one npm package and one application organized in modules (decision D22). There is no `tools/annot/` in the books repository.
 
 The books repository ([`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books)) stays the books, the book configuration, the category files, and hand-written cheat-sheet sources. **Decision (D19):** the reader code lives in this repository, so the specification and the implementation stay in one place. The reader's Pages site, the glossary feature, and the book CLIs are dropped (D23); the books repository has no `tools/reader` and no rejected per-book categories.
 
@@ -181,52 +181,44 @@ The books repository ([`jrcligny/ai-generated-books`](https://github.com/jrclign
 
 ```text
 book-studio/
-  packages/
-    reader/                          # renderer, source maps, site shell
-                                     # (today still in ai-generated-books/tools/reader; move decided)
-    anchoring/                       # exact + prefix + suffix, fuzzy hunk apply, triage primitives
-    platform/                        # Access JWT, git mirror, ULID, event-envelope helpers
-  modules/
-    annotation/                      # app, worker, CLI, SQL (schema annotation), UI, MCP
-    translation/                     # later: same shape, schema translation; does not import annotation
-  addons/
-    pdf/                             # whole-book PDF, O'Reilly 7 × 9.19 in
-    cheatsheet/                      # A4 revision-sheet template and builder
-  charts/annot/                      # Helm chart of the annotation module (to be added)
-  deploy/
-    clusters/vps/                    # Flux entrypoint for the single cluster
-      flux-system/                   # created by `flux bootstrap`
-      infrastructure.yaml            # Kustomization: operators and cloudflared
-      apps.yaml                      # Kustomization: HelmReleases
-    infrastructure/                  # CloudNativePG operator + barman plugin, cloudflared, namespaces
-    apps/annot/                      # HelmRelease, values, SOPS-encrypted Secrets, Cluster, ObjectStore
-    apps/translation/                # later
-  infra/terraform/                   # Cloudflare (tunnel, Access apps, policies, DNS), OVH object storage
-  .devcontainer/                     # Codespaces (section 13.9)
-  docs/annotations/                  # this SPEC, schema, example
-  docs/reader/                       # reader SPEC
-  docs/translation/                  # translation DESIGN
-  docs/exports/                      # exports DESIGN
-  .github/workflows/                 # build images to GHCR, release, validate manifests
+  src/
+    modules/
+      annotation/                    # domain, application, infrastructure, interface (Astro pages, REST, MCP)
+      reading/                       # renderer, source map, book configuration, categories
+      translation/                   # later: same shape, schema translation; does not import annotation
+    shared/
+      anchoring/                     # exact + prefix + suffix, fuzzy hunk apply, triage primitives
+      git/                           # read-only git mirror
+    config/                          # reads the environment once
+    compose.ts, compose/             # composition root
+  serve.ts, migrate.ts               # production entry, one-off migration
+  sql/, public/                      # migrations, static assets
+  test/                              # tests, one folder per module or shared kernel
+  addons/                            # later: pdf/, cheatsheet/ (exports DESIGN)
+  Dockerfile                         # built by Coolify on every push to main
+  deploy/                            # entrypoint, workflows to copy by hand (deploy/workflows/)
+  docs/                              # this SPEC, schema, example; reader SPEC; designs; ADRs; deploy notes
+  openspec/                          # behavioral specs
+  site/                              # specs site generated from openspec/ and docs/
 ```
 
 | What | Where |
 |---|---|
 | Books, `book.yml`, category files, hand-written cheat-sheet sources | `jrcligny/ai-generated-books` |
-| Reader **code** | This repository, `src/modules/reading` (**decision**). Until the move: `jrcligny/ai-generated-books` (`tools/reader`), published as a versioned npm package (below) |
-| Anchoring library, platform helpers | This repository, `src/shared/anchoring` and `src/shared/git` (to be added) |
+| Reader **code** | This repository, `src/modules/reading` (D19, D22). Not published as a package (D23) |
+| Anchoring library, git mirror | This repository, `src/shared/anchoring` and `src/shared/git` |
 | Specifications and designs | This repository, `docs/` |
-| Annotation module (app, worker, CLI, SQL, MCP) | This repository, `src/modules/annotation` (to be added) |
+| Annotation module (app, CLI, SQL, MCP) | This repository, `src/modules/annotation`, `sql/` |
 | Translation module | This repository, `src/modules/translation` (later; translation DESIGN) |
 | Export add-ons (PDF, cheat sheets) | This repository, `addons/` (exports DESIGN) |
-| Helm charts, Flux manifests, Terraform | This repository, `deploy/` and `infra/terraform/` (to be added) |
+| Build and deployment | This repository, `Dockerfile` and `deploy/`; Coolify ([docs/deploy/COOLIFY.md](../deploy/COOLIFY.md)). Helm, Flux, and Terraform are superseded (D14, D20) |
 | The k3s cluster and the OVH VPS | Provisioned once by hand or by the Terraform of this repository; nothing else in the cluster is assumed |
 
-**Build and deploy.** GitHub Actions builds the image and pushes it to **GHCR**, tagged with the commit SHA (and a semver tag on release). Flux (`HelmRelease`, `Kustomization`) deploys what the repository says. **Flux image automation** (`ImageRepository`, `ImagePolicy`, `ImageUpdateAutomation`) updates the image tag in this repository: it uses a **write deploy key scoped to `jrcligny/book-studio`** (Contents: write on this repo only). Flux itself pulls with a separate read-only deploy key (the default of `flux bootstrap github`), on a polling `interval`; there is no Flux webhook receiver, because nothing is exposed (section 13.3). That Flux poll is how GitOps sees new commits to *this* repository; it is not a poll of the books repository.
+**Build and deploy.** Coolify builds the `Dockerfile` on every push to `main` and replaces the running container ([docs/deploy/COOLIFY.md](../deploy/COOLIFY.md)). The GHCR, Flux, and Flux image automation design that stood here is superseded (D14, 2026-12-14).
 
-**How the annotation module consumes the reader.** It does not vendor the reader as a git submodule (a moving branch, no useful version, painful CI). It depends on a **versioned npm package** (`src/modules/reading`, published from this repository once the code has moved; until then, the package published from the books repository) on GitHub Packages, from a release workflow (a tag such as `reader-v1.2.3`). The contract of that package — semver, the `render()` API, the source map format, and which loaders are exported — is defined in the reader SPEC §14. The module pins a version in its lockfile; the build workflow authenticates to GitHub Packages with the workflow's token. A breaking change of the reader is a new major of the package, adopted deliberately. After the move, the package is published from this repository, and the contract stays the same. The translation module and the export add-ons consume the same package, independently.
+**How the annotation module consumes the reader.** It imports the reading module of the same application (`#modules/reading/server` in its infrastructure, the pure `#modules/reading` elsewhere). There is no published package and no version to pin (D22, D23). The translation module and the export add-ons will import the same module.
 
-**Event schema and the specifications.** They live in this repository: the annotation module is the only writer and validator of *annotation* events, so `annotation-event.schema.json` must version with `src/modules/annotation`. The translation module will have its own schema, in its own tree. The reader specification stays in sync with the reader code in `src/modules/reading`. Category files stay in the books repository: they are book configuration, reviewed with the text. Pointers left in `ai-generated-books` (`docs/annotations/` on `docs/annotation-spec`, and `tools/reader/SPEC.md` on `feat/reader`) should refer here.
+**Event schema and the specifications.** They live in this repository: the annotation module is the only writer and validator of *annotation* events, so `annotation-event.schema.json` must version with `src/modules/annotation`. The translation module will have its own schema, in its own tree. The reader specification stays in sync with the reader code in `src/modules/reading`. Category files stay in the books repository: they are book configuration, reviewed with the text. The category files in `ai-generated-books` point to the reader specification here.
 
 ### 3.6 Annotations on translated files, without coupling
 
@@ -437,12 +429,12 @@ All positions and quotes refer to the **raw Markdown source** (not to the render
 2. Line endings converted to `\n`
 3. Unicode NFC normalization
 
-This is `normalizeSource` in `tools/reader/src/text.ts`. Positions are counted in **Unicode code points** (Python string indices).
+This is `normalizeSource` in `src/shared/anchoring/text.ts`, re-exported by the reading module. Positions are counted in **Unicode code points** (Python string indices).
 
-Annotations are captured in the reading view of `tools/reader` in app mode (reader SPEC §12), which renders the same HTML as the published site. The selection never produces an anchor on the HTML:
+Annotations are captured in the reading view of the annotation app, which renders the chapter with the reader module. The selection never produces an anchor on the HTML:
 
-1. Each page ships a `page.json` with `{ book, chapter, source, title, headings, sourceMap }`, at `/<book>/<piece>/page.json` under the site base path, where `<piece>` is the piece id of `<book>/book.yml`: `preface`, `part-1`, `chapter-2`, `conclusion`, `appendix-a`, `glossary` (reader SPEC §2.4 and §3). For example, Chapter 2 of *Fondamentaux du Machine Learning* is `/ai-generated-books/fondamentaux-machine-learning/chapter-2/page.json`. Each leaf block of the HTML carries `data-sid`. The source map links each rendered character to a source character, in **UTF-16 code units** (`"unit": "utf16"`).
-2. The DOM selection is converted with `rangeToBlockOffsets` (`client/anchor.js`, served as `/assets/anchor.js`) into block offsets, then with `renderedRangeToSource` (`src/sourcemap.ts`, served as `/assets/sourcemap.js`) into a source range.
+1. The reading view embeds the rendered chapter and its source map, at `/<book>/<piece>`, where `<piece>` is the piece id of `<book>/book.yml`: `preface`, `part-1`, `chapter-2`, `conclusion`, `appendix-a`. Each leaf block of the HTML carries `data-sid`. The source map links each rendered character to a source character, in **UTF-16 code units**, and every annotatable character of a block is mapped (reader SPEC §4).
+2. The page script (`interface/scripts/studio.ts`) converts the DOM selection into block offsets, then with `renderedRangeToSource` (`#modules/reading/browser`) into a source range.
 3. `renderedRangeToSource` returns both units: `start` and `end` in UTF-16, `startCp` and `endCp` in code points, and `exact` read from the source. The event stores the hunk: **`exact`, `prefix` and `suffix`**, read from the normalized source, never from the DOM. It **may** also store `startCp` and `endCp` as the optional position hint.
 4. To highlight an existing annotation, the app first finds the hunk in the source at `ref` (section 9.3). If a position hint is present it may be used to go straight to a candidate, then the hunk is still verified. The confirmed code-point range is converted back to UTF-16 and passed to `sourceRangeToRendered`. A highlight must never be painted from the stored position alone.
 
@@ -480,7 +472,7 @@ The service never trusts a client for text. It reads Markdown from git and rende
 - **Mirror.** A bare clone (`git clone --mirror`) on `emptyDir`, refreshed by `git fetch` during reconcile (section 10.3) with the read-only deploy key (section 10.1). A mirror, not the contents API, because the algorithms need `git diff -M50%` (renames, section 9.6), ancestor checks and many files per SHA, without API rate limits.
 - **Immutable reads.** Every read is `(repo, sha, path)` and is therefore cacheable by blob SHA. Rendering is cached by `(blob SHA, reader version)`.
 - **History is kept.** The mirror never prunes (`gc.pruneExpire=never`), so the text at any `base_sha` stays readable even after a force-push. If an object is missing, the pod runs `git fetch origin <sha>`; if GitHub no longer has it, the annotation keeps its last known anchor and the event is reported as unreadable.
-- **Rendering.** `page.json` and the article HTML come from `render(normalizeSource(text), options)` of the published reader package (reader SPEC §14), at `ref`. `ref` is a default-branch commit SHA; the default is the processed tip. The loaders of the reader package currently read a directory: the service exports the tree at `ref` to a cache directory with `git archive <sha> | tar -x` and calls them unchanged (section 16.3 and reader SPEC §14 list the cleaner alternative).
+- **Rendering.** The article HTML and its source map come from `render(normalizeSource(text), options)` of the reading module, at the processed default-branch SHA. The loaders read a directory: the service exports the tree at a SHA to a cache directory with `git archive <sha> | tar -x` and calls them unchanged.
 - **`base_sha` is mandatory.** Every `created`, `reanchored` and `triaged` (keep or modify) event carries the default-branch SHA at which its `exact`, `prefix` and `suffix` (and the optional position, if present) are exact. The service rejects a SHA that is not on the default branch's history. Book configuration (`book.yml`, `books.yml`, category files) is read at the same SHA.
 
 ## 6. Taxonomy
@@ -547,7 +539,7 @@ override:
   style: { label: O'Reilly style }
 ```
 
-Resolution, as implemented by `resolveCategories` in `tools/reader/src/categories.ts`:
+Resolution, as implemented by `resolveCategories` in `src/modules/reading/domain/categories.ts`:
 
 1. Start from the base list, or from an empty list if `extends: none`.
 2. Apply `remove`. Removing an unknown id is an error.
@@ -569,7 +561,7 @@ Events cannot be rewritten, so a category used by any event cannot simply disapp
 - To stop using a category, set `deprecated: true` (through `override` for a base category). Existing events stay valid. The API rejects a `created` event with a deprecated category (`422`), and the capture form hides deprecated categories. This replaces the former CI comparison against a base ref.
 - The static checks that need no database (valid file, protected categories present) run in the reader tests against the books repository (`READER_ROOT`); there is no separate `check` command (D23).
 
-The per-book additions `workshop`, `listing` and `math` that currently sit on `feat/reader` are **rejected**. They are not part of any book's list. When the reader code moves to `src/modules/reading`, those entries must be removed from the example category files in that tree. This documentation pass does not modify `ai-generated-books`.
+The per-book additions `workshop`, `listing` and `math` that sat on `feat/reader` are **rejected**. They are not part of any book's list and are not in the books repository (`ai-generated-books`#23); the reader tests reject them.
 
 ### 6.2 Expected actions
 
@@ -840,7 +832,7 @@ A plain `resolved` event while `triage` is `needed` is also accepted: it has the
 
 #### UX: the triage queue in the app (required, not built)
 
-The question is asked in the **triage queue** of the annotation app, the reader in app mode (reader SPEC §12). The queue is not built yet; the following is a requirement for it.
+The question is asked in the **triage queue** of the annotation app (`/triage`). The following is a requirement for it.
 
 This version has a **single context**: the default branch (`/triage`). A decision is appended to the events table at once (section 8.2). A pull request queue (`/triage?pr=N`) is a future option (section 10.7).
 
@@ -1366,7 +1358,7 @@ The tool schemas below are normative. `$defs` are shared. Text fields are book o
 }
 ```
 
-`get_passage`: a piece of a chapter at a default-branch commit, in Markdown (the source) or rendered HTML (the output of the published reader's `render()`, cut with the source map; sanitized, no script).
+`get_passage`: a piece of a chapter at a default-branch commit, in Markdown (the source) or rendered HTML (the output of the reading module's `render()`, cut with the source map; sanitized, no script).
 
 ```json
 {
@@ -2021,7 +2013,7 @@ If the node itself is gone, first reprovision the VPS, install k3s and bootstrap
 
 ## 16. Tooling and code gaps
 
-### 16.1 Already on `feat/reader` (`tools/reader`)
+### 16.1 Reader functions (`src/modules/reading`)
 
 | Function | Role |
 |---|---|
@@ -2034,14 +2026,14 @@ If the node itself is gone, first reprovision the VPS, install k3s and bootstrap
 
 ### 16.2 To build
 
-All of the following is built in this repository (`jrcligny/book-studio`, section 3.5). Reader library work listed in section 16.3 is done in `src/modules/reading` once the code has moved, and until then in `tools/reader` of `jrcligny/ai-generated-books`.
+All of the following is built in this repository (`jrcligny/book-studio`, section 3.5). The reader is `src/modules/reading`; section 16.3 gives the state of the earlier reader gaps.
 
 | Piece | Content |
 |---|---|
-| Service (`annot-app`, `annot-worker`) | API, reconcile job queue, write path (section 4.5), re-anchoring library (section 9), advance (section 10), proxy-header check, API keys, and principal mapping (section 14), export and import. Depends on the published reader package (reader SPEC §14) |
+| Service | API, reconcile, write path (section 4.5), re-anchoring library (section 9), advance (section 10), proxy-header check, API keys, and principal mapping (section 14), export and import. Uses the reading module of the same application |
 | MCP server | Streamable HTTP endpoint and the tools of section 11.8. Built with the official MCP TypeScript SDK, in the same process as `annot-app` |
-| Re-anchoring library | Pure functions `reanchor(oldText, newText, anchor, options)`, usable by the service and by tests. Libraries: diff-match-patch, a ULID implementation, a JSON Schema draft 2020-12 validator. Lives in the service repository, not in `tools/reader` |
-| Reader app mode | Capture form, highlights, triage queue, `ref` handling (reader SPEC §12). Islands may be built in the service, on top of the package; the library contract does not include the UI |
+| Re-anchoring library | Pure functions `reanchor(oldText, newText, anchor, options)`, usable by the service and by tests. Libraries: diff-match-patch, a ULID implementation, a JSON Schema draft 2020-12 validator. Lives in `src/shared/anchoring` |
+| Annotation UI | Capture form, highlights, thread, triage and verdict queues, in the annotation app (`src/modules/annotation/interface`) |
 | `annot` CLI | A client of the API |
 | Helm chart, Flux manifests, devcontainer, Terraform of this stack, SQL migrations | Sections 13.2, 13.8 and 13.9 |
 
@@ -2061,18 +2053,18 @@ CLI, as a client of the API:
 
 Gone from the previous design: `annot sync` (nothing to merge), `annot check` and `annot evaluate` (there is no required check run; `annot reconcile` and `annot triage` cover the current loop), and `annot reanchor` as a journal writer (a service job; a manual re-anchoring is an API call).
 
-### 16.3 Gaps in `tools/reader` at `feat/reader` (`73abfd0`)
+### 16.3 Former gaps in `tools/reader`, state on 2026-12-15
 
-The reader specification is [`../reader/SPEC.md`](../reader/SPEC.md) (§12, §13 and §14). The **code** still lives in `jrcligny/ai-generated-books` (`tools/reader` on `feat/reader`, at `73abfd0` for the gaps below) until it moves to `src/modules/reading` (decision D19). Those gaps are closed in `src/modules/reading` after the move (and, if a gap must be fixed sooner, in the books repository, without adding the rejected categories below):
+The reader moved to `src/modules/reading` (D19, D22). The site, the glossary, and the book CLIs were dropped (D23). The gaps listed here at `feat/reader` `73abfd0` stand as follows:
 
-1. **Obsolete journal checks.** `checkAnnotationCategories` (`src/categories.ts`) reads `<book>/.annotations/*.jsonl` and compares with `git show <ref>:<path>`; `src/cli/check.ts` has `--base` and `READER_BASE_REF`; `ci/reader.yml` computes and passes the base ref. None applies any more: remove them, keep the static category checks. Do not export `checkAnnotationCategories` in the published package (reader SPEC §14).
-2. **No app target.** Only the static Astro build exists. App mode (Astro with the Node adapter, `ref` support, dynamic `page.json` and `categories.json`, identity display from `/api/v1/whoami`) is to build, if the UI stays in this package; otherwise it is built in the service on top of the library.
-3. **Loaders read a directory.** `listBooks`, `loadBook`, `getCategories` and `buildSiteModel` take a working directory. The service can call them on a `git archive` extract of a SHA or tree without change; a cleaner API would take a file-reader function, or the `resolveCategories(base, book)` function on parsed YAML, so no extraction is needed. That file-reader form should be part of the published contract once it exists.
-4. **No annotation UI.** Capture form, highlight layer (`sourceRangeToRendered`), thread panel, triage queue with the diff view, pull request context. None exists.
-5. **`page.json` is a static file** next to each page. The service must produce it per `ref`, and cache it by blob SHA and reader version.
-6. **Raw HTML.** Check that `render()` cannot emit raw HTML from Markdown in app mode (section 14.6), and add a Content-Security-Policy.
-7. **The package is not published yet.** `package.json` is private, named `@ai-generated-books/reader`, and lists the site's dependencies. Publishing (reader SPEC §14) needs a library-only export, a GitHub Packages release workflow, `loadBookCategories` on the package's public entry, and a documented semver policy. The re-anchoring library, ULID generation and JSON Schema validation are not gaps in the reader: they belong in this repository.
-8. **Rejected per-book categories.** `workshop`, `listing` and `math` on `feat/reader` are not part of any book's list (section 6.1). Remove them when the reader code moves to `src/modules/reading`. Do not edit `ai-generated-books` for that in this documentation pass.
+1. **Obsolete journal checks.** Removed with the book CLIs (D23).
+2. **No app target.** The annotation app is the Astro SSR app of `src/modules/annotation`. A `ref` parameter on the reading view is not implemented.
+3. **Loaders read a directory.** Still true; the service extracts the tree at a SHA (`git archive`) and the annotation pages reach the loaders only through the `BookCatalog` port.
+4. **No annotation UI.** Built: capture form, highlights, thread, triage queue, verdict queue.
+5. **`page.json` is a static file.** Dropped with the site (D23); the reading view embeds the source map.
+6. **Raw HTML.** The renderer does not emit raw HTML (reader spec). No Content-Security-Policy header is set yet.
+7. **The package is not published.** No longer needed: one application, no package (D22, D23).
+8. **Rejected per-book categories.** `workshop`, `listing`, and `math` are not in the books repository (`ai-generated-books`#23) and the reader tests reject them.
 
 ## 17. Decisions recorded
 

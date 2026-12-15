@@ -1,15 +1,16 @@
 schema: spec-driven
 
 context: |
-  jrcligny/book-studio is the MIT monorepo for the studio around the French
-  AI-generated books in jrcligny/ai-generated-books. It holds src/modules/reading,
-  src/shared/anchoring, src/shared/git, src/modules/annotation, and the planned
-  src/modules/translation and addons (PDF, cheat sheets).
+  jrcligny/book-studio is the MIT studio around the French AI-generated books
+  in jrcligny/ai-generated-books: one application with an annotation service,
+  a reader module, and later translation and export add-ons (PDF, cheat sheets).
 
   openspec/specs/ is the behavioral source of truth and must stay in sync with
-  the code. Architecture and design narrative stay in docs/. Decisions D1–D21
-  are in docs/adr/ and indexed from docs/annotations/SPEC.md §3.1. Do not drop
-  a decision by shortening a spec: link the ADR instead.
+  the code. It describes only what users and clients can observe. Architecture,
+  code layout, layers, and dependency rules are not OpenSpec requirements: they
+  live in docs/adr/, AGENTS.md, and the README. A pure refactor needs no delta.
+  Decisions D1–D23 are in docs/adr/ and indexed from docs/annotations/SPEC.md
+  §3.1. Do not drop a decision by shortening a spec: link the ADR instead.
 
   Language: specifications, schema, UI chrome, and technical docs are English.
   Book content stays in the book language (French today). Annotation comments
@@ -31,6 +32,7 @@ rules:
     - Every scenario uses GIVEN, WHEN, and THEN
     - Keep each requirement description under 500 characters
     - Cross-link docs/ for architecture instead of copying it
+    - No requirement about code layout, layers, modules, imports, or file paths
   design:
     - Point at the existing document under docs/ instead of restating it
   tasks:

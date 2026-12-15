@@ -20,7 +20,7 @@ Common interface, in outline:
 type ExportInput = {
   book: Book               // from src/modules/reading loaders (book.yml, books.yml)
   config: unknown          // the add-on's entry under book.yml `exports:`
-  render: typeof render    // src/modules/reading: HTML, source map, glossary, anchors, Mermaid
+  render: typeof render    // src/modules/reading: HTML, source map, anchors, Mermaid
   files: (path: string) => string   // Markdown (and cheat-sheet sources) at a git SHA or working tree
 }
 
@@ -75,9 +75,9 @@ The builder must call the shared reader on each cheat-sheet Markdown file (so co
 
 ## 5. CI, distribution and the reader
 
-A workflow in **`ai-generated-books`** (not designed in detail here) runs the enabled add-ons on the default branch, or on a release tag, using the published `src/modules/reading` and the add-on packages from `book-studio`. Artifacts go to a **GitHub Release** and, optionally, to a stable path on GitHub Pages (for example `<base>/<book-id>/downloads/`).
+A workflow in **`ai-generated-books`** (not designed in detail here) runs the enabled add-ons from `book-studio` on the default branch, or on a release tag. Artifacts go to a **GitHub Release**. The reader is not published as a package and the books repository has no Pages site (D23).
 
-The reader shows **Download PDF** and **Cheat sheet** links when `exports:` is enabled and the artifact exists (reader SPEC §2.2). Missing artifacts are omitted, not shown as broken links. The links are part of the site chrome (English), not of the book text.
+**Download PDF** and **Cheat sheet** links appear when `exports:` is enabled and the artifact exists. Missing artifacts are omitted, not shown as broken links. The links are English chrome, not book text. Where they appear, now that the Pages site is dropped (D23), is open.
 
 ## 6. Translation, later and decoupled
 

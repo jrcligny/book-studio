@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Status: implemented in `src/modules/annotation` (`POST /api/v1/reconcile`). There is no poller and no webhook.
+Status: implemented (`POST /api/v1/reconcile`). There is no poller and no webhook.
 
 A GitHub Action in the books repository, or the manual Reconcile now control, tells the annotation service that the default branch moved. The Action sends `Authorization: Bearer` with an API key of role `ci`. The service fetches, re-anchors open annotations, and records pull-request metadata for display. A merge never resolves an annotation (decision D21). The full notification design is [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §8 and §10. The workflow to copy by hand is `deploy/workflows/notify-annot.yml`.
 
