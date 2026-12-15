@@ -54,7 +54,7 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   } catch {
     json = null;
   }
-  return { status: response.status, json, text };
+  return { status: response.status, json, text, type: response.headers.get('content-type') || '' };
 }
 
 const user = { 'x-auth-request-user': 'jrcligny', 'x-auth-request-email': 'owner@example.com', 'x-annot-request': '1' };
@@ -131,4 +131,27 @@ test('proxy header, health, and api keys', async () => {
 
   const forged = await call('POST', '/api/v1/reconcile', {}, { authorization: 'Bearer bks_not-a-real-key-0123456789abcdef' });
   assert.equal(forged.status, 401);
+});
+
+test('api and mcp stay JSON when the client accepts HTML', async () => {
+  const html = { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' };
+  const missing = await call('GET', '/api/v1/whoami', undefined, html);
+  assert.equal(missing.status, 401);
+  assert.match(missing.type, /application\/json/);
+  assert.equal(missing.json.error.code, 'unauthorized');
+  assert.equal(missing.text.includes('Session expirée'), false);
+  assert.equal(missing.text.includes('<html'), false);
+
+  const stranger = await call('GET', '/api/v1/whoami', undefined, { ...html, 'x-auth-request-user': '<b>nope</b>' });
+  assert.equal(stranger.status, 403);
+  assert.match(stranger.type, /application\/json/);
+  assert.equal(stranger.json.error.code, 'forbidden');
+  assert.equal(stranger.text.includes('Accès refusé'), false);
+  assert.equal(stranger.text.includes('<b>'), false);
+
+  const mcp = await call('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, html);
+  assert.equal(mcp.status, 401);
+  assert.match(mcp.type, /application\/json/);
+  assert.equal(mcp.text.includes('Session expirée'), false);
+  assert.equal(mcp.json.error.message, 'missing api key');
 });

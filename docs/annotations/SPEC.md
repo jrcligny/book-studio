@@ -1918,7 +1918,7 @@ There is no login page and no session table in the service. `AUTH_MODE=dev` stil
 
 oauth2-proxy on the VPS (`auth.jrc-solutions.ovh`) logs the owner in with GitHub and restricts the account to `jrcligny`. Its cookie is scoped to `.jrc-solutions.ovh`. Traefik forward-auth sits in front of `book-studio.jrc-solutions.ovh`. Traefik copies `X-Auth-Request-User` and `X-Auth-Request-Email` onto the upstream request and overwrites any client-supplied values. The app is reachable only through that proxy: the container port is not published on the host.
 
-The app reads the GitHub login from `AUTH_PROXY_USER_HEADER` (default `X-Auth-Request-User`) and allows it only when it is listed in `AUTH_ALLOWED_USERS` (comma-separated; production value `jrcligny`). A missing header is `401`. A header that is present but not allowlisted is `403`. The email header is recorded as the audit principal when Traefik sends it. The actor id is the login.
+The app reads the GitHub login from `AUTH_PROXY_USER_HEADER` (default `X-Auth-Request-User`) and allows it only when it is listed in `AUTH_ALLOWED_USERS` (comma-separated; production value `jrcligny`). A missing header is `401`. A header that is present but not allowlisted is `403`. The email header is recorded as the audit principal when Traefik sends it. The actor id is the login. A browser sees a French page for those two statuses; an API client stays on JSON (section 14.6).
 
 Every route requires that header except `GET /healthz`, `GET /readyz`, and `/mcp`. That includes the UI and `/api/v1/*`. The app checks the header itself. Traefik is not a substitute for the check.
 
@@ -1961,6 +1961,19 @@ Roles `viewer`, `ai-reader`, and `ai-judge` remain in the dev switch and in the 
 The proxy headers are trustworthy only because Traefik overwrites them and nothing else can reach the process. A client that talks to the container directly can forge `X-Auth-Request-User`. Coolify must not publish port 3000 on the public interface.
 
 Logs and exports never contain the API key, the hash, or the audit principal. `/healthz` and `/readyz` stay unauthenticated so the platform probe can call them. They return no annotation data.
+
+### 14.6 Sign-out and browser error pages
+
+The header shows who is signed in, escaped: the value of `AUTH_PROXY_USER_HEADER` in proxy mode, or `DEV_ACTOR_ID` when `AUTH_MODE=dev`. Next to it, proxy mode shows « Se déconnecter ». That control is a plain link (full-page navigation, not a `fetch`) drawn as a shadcn ghost button in the JRC indigo (`#4338ca` / `#a5b4fc`), so it follows the light and dark theme and is not green. The nav yields space so the name and the link stay on screen. `AUTH_LOGOUT_URL` overrides the target. When it is unset, proxy mode uses `https://auth.jrc-solutions.ovh/oauth2/sign_out?rd=https%3A%2F%2Fbook-studio.jrc-solutions.ovh%2F`. Dev mode hides the link unless `AUTH_LOGOUT_URL` is set.
+
+In proxy mode, a browser navigation (`Accept` includes `text/html`) that fails the proxy check gets a French HTML page in the same style as the oauth2-proxy templates (`templates/error.html` in `jrcligny/jrc-auth-proxy`). The status is unchanged. `Cache-Control` is `no-store`. The page is self-contained: no external assets, no script. `color-scheme` is `light dark`, and `prefers-color-scheme` switches the slate and indigo palette (never green). One title, one sentence, one primary button. Status, the English error message, a request id when the proxy sent one, and the rejected login (escaped) stay inside a collapsed « Détails techniques ».
+
+| Status | Title | Page |
+|---|---|---|
+| 401, header missing | Session expirée | « Se reconnecter avec GitHub » linking to `AUTH_LOGIN_URL`. The default is the public site root, `https://book-studio.jrc-solutions.ovh/`. oauth2-proxy then sends the browser to GitHub. |
+| 403, login not allowlisted | Accès refusé | « Se déconnecter » linking to the logout URL. The rejected login is only in the technical details. |
+
+`/api/*` and `/mcp` keep their JSON bodies even when `Accept` includes `text/html`. `/mcp` still requires a Bearer key of role `mcp`. Any other `Accept` on a UI route stays `text/plain` with the same status. A 500 from a misconfigured mode stays plain text.
 
 ## 15. Backups, export and archive
 
@@ -2140,3 +2153,4 @@ These defaults were taken where the specification left a gap, or where the schem
 15. Workflow files live in `deploy/workflows/` until the owner copies them. Nothing is written under `.github/workflows`.
 16. The image in the Dockerfile is what Coolify v4 builds. TLS is terminated by Traefik on `book-studio.jrc-solutions.ovh`. The process listens on HTTP `0.0.0.0` and `PORT` (default 3000). `GET /healthz` is liveness and does not touch Postgres. `GET /readyz` returns 200 only when Postgres answers and the books checkout has a commit; otherwise 503. Migrations reapply `modules/annotation/sql/*.sql` at startup under an advisory lock. `node --experimental-strip-types modules/annotation/migrate.ts` repeats that step.
 17. API keys live in `annotation.api_keys`. The secret is `bks_` plus at least 32 random bytes, base64url. The row stores the SHA-256 hash, not the secret. The Keys page shows the secret once.
+18. The header shows the proxy login (the dev actor in dev mode), HTML-escaped, and a plain « Se déconnecter » link in the JRC indigo, not green. Proxy mode defaults that link to `https://auth.jrc-solutions.ovh/oauth2/sign_out?rd=https%3A%2F%2Fbook-studio.jrc-solutions.ovh%2F`. Dev mode omits the link unless `AUTH_LOGOUT_URL` is set. A browser (`Accept` contains `text/html`) that fails the proxy check gets a French page in the oauth2-proxy style: `Cache-Control: no-store`, no external assets, slate and indigo, `prefers-color-scheme`. 401 is « Session expirée » with « Se reconnecter avec GitHub » to `AUTH_LOGIN_URL` (default `https://book-studio.jrc-solutions.ovh/`). 403 is « Accès refusé » with « Se déconnecter » to the logout URL. Status, message, and the rejected login stay in a collapsed « Détails techniques ». `/api/*`, `/mcp`, and any other `Accept` stay JSON or text. `/mcp` Bearer auth is unchanged.
