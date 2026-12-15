@@ -1,4 +1,4 @@
-import { codePointToUtf16, renderedRangeToSource, sourceRangeToRendered, type SourceMap } from '../../../reading/sourcemap.ts';
+import { codePointToUtf16, renderedRangeToSource, sourceRangeToRendered, type SourceMap } from '#modules/reading/browser';
 
 interface PageData {
   source: string;

@@ -4,7 +4,7 @@ import { unified } from 'unified';
 import rehypeParse from 'rehype-parse';
 import { visit } from 'unist-util-visit';
 import { toString } from 'hast-util-to-string';
-import { listBooks, loadBook, chaptersOf } from '../../src/modules/reading/books.ts';
+import { listBooks, loadBook, chaptersOf } from '#modules/reading/server';
 
 /** Books repository root: READER_ROOT (a checkout of jrcligny/ai-generated-books), else fixtures/books. */
 export const ROOT = process.env.READER_ROOT ? resolve(process.env.READER_ROOT) : resolve(import.meta.dirname, '../../fixtures/books');

@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { newId } from './ids.ts';
-import { chaptersOf, listBooks, loadBook } from '#modules/reading';
+import { chaptersOf, listBooks, loadBook } from '#modules/reading/server';
 import type { AnnotationRepository, BookCatalog, BooksSource, Clock, HistorySource, IdGenerator, OpenExactRow } from '../application/ports.ts';
 import {
   assertAnnotatable,
