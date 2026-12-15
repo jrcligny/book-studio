@@ -77,6 +77,16 @@ function memory(seed: Projection[] = [], neighbours: OpenExactRow[] = []) {
     async openTriageIds() { return []; },
     async pendingVerdictIds() { return []; },
     async searchIds() { return []; },
+    async tryLock() { return true; },
+    async state() { return { processedSha: null, categoryAlert: null }; },
+    async stateForUpdate() { return { processedSha: null, categoryAlert: null }; },
+    async markProcessed() {},
+    async finish() {},
+    async openBatches() { return []; },
+    async openAnnotations() { return []; },
+    async savePullRequest() {},
+    async booksInUse() { return []; },
+    async categoryCounts() { return new Map(); },
   };
   return { repo, events, batches, replays, retargets };
 }
