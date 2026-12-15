@@ -1,8 +1,9 @@
 import type pg from 'pg';
 import { newId } from '@book-studio/platform';
-import type { AnnotationRepository, BooksSource, Clock, IdGenerator, OpenExactRow } from '../application/ports.ts';
+import type { AnnotationRepository, BooksSource, Clock, HistorySource, IdGenerator, OpenExactRow } from '../application/ports.ts';
 import {
   assertAnnotatable,
+  bookTitle,
   buildPassage,
   categoriesAt,
   mirrorOf,
@@ -20,8 +21,10 @@ import {
   openTriage,
   openTriageIds,
   pendingVerdictIds,
+  projectionFromRow,
   searchAnnotationIds,
   shellCounts,
+  usedCategories,
 } from './store.ts';
 
 export const systemClock: Clock = {
@@ -60,6 +63,16 @@ export function annotationRepo(client: pg.PoolClient, cfg: AppConfig): Annotatio
     openTriageIds: () => openTriageIds(client),
     pendingVerdictIds: () => pendingVerdictIds(client),
     searchIds: (query) => searchAnnotationIds(client, query),
+    tryLock: (repoId) => tryLock(client, repoId),
+    state: (repoId) => repoState(client, repoId, false),
+    stateForUpdate: (repoId) => repoState(client, repoId, true),
+    markProcessed: (repoId, sha) => markProcessed(client, repoId, sha),
+    finish: (repoId, sha, alert) => finishReconcile(client, repoId, sha, alert),
+    openBatches: (repoId) => openBatches(client, repoId),
+    openAnnotations: (repoId) => openAnnotations(client, repoId),
+    savePullRequest: (row) => savePullRequest(client, row),
+    booksInUse: (repoId) => booksInUse(client, repoId),
+    categoryCounts: (repoId, book) => usedCategories(client, repoId, book),
   };
 }
 
@@ -111,4 +124,81 @@ async function insertBatch(
 
 async function retarget(client: pg.PoolClient, nextKey: string, currentKey: string) {
   await client.query(`UPDATE annotation.events SET dedupe_key = $1 WHERE dedupe_key = $2`, [nextKey, currentKey]);
+}
+
+export function historySource(cfg: AppConfig): HistorySource {
+  const git = mirrorOf(cfg);
+  return {
+    moveToTip: () => git.moveToTip(),
+    tip: () => git.tip(),
+    isAncestor: (sha) => git.isAncestor(sha),
+    log: (from, to) => git.log(from, to),
+    show: (sha, path) => git.show(sha, path),
+    exists: (sha, path) => git.exists(sha, path),
+    renames: (before, after) => git.nameStatus(before, after),
+    tree: (sha) => treeAt(cfg, sha),
+    title: (root, book) => bookTitle(root, book),
+    categories: (root, book) => categoriesAt(root, book),
+  };
+}
+
+async function tryLock(client: pg.PoolClient, repoId: number) {
+  const lock = await client.query(`SELECT pg_try_advisory_xact_lock($1) AS ok`, [repoId]);
+  return Boolean(lock.rows[0].ok);
+}
+
+async function repoState(client: pg.PoolClient, repoId: number, forUpdate: boolean) {
+  const state = await client.query(
+    `SELECT processed_sha, category_alert FROM annotation.repo_state WHERE repo_id = $1${forUpdate ? ' FOR UPDATE' : ''}`,
+    [repoId],
+  );
+  return {
+    processedSha: (state.rows[0]?.processed_sha as string | null) ?? null,
+    categoryAlert: state.rows[0]?.category_alert ?? null,
+  };
+}
+
+async function markProcessed(client: pg.PoolClient, repoId: number, sha: string) {
+  await client.query(`UPDATE annotation.repo_state SET processed_sha = $2, last_reconciled_at = now() WHERE repo_id = $1`, [repoId, sha]);
+}
+
+async function finishReconcile(client: pg.PoolClient, repoId: number, sha: string, alert: unknown) {
+  await client.query(
+    `UPDATE annotation.repo_state SET processed_sha = $2, category_alert = $3::jsonb, last_reconciled_at = now() WHERE repo_id = $1`,
+    [repoId, sha, alert ? JSON.stringify(alert) : null],
+  );
+}
+
+async function openBatches(client: pg.PoolClient, repoId: number) {
+  const batches = await client.query(`SELECT batch_id, annotation_ids, source FROM annotation.batches WHERE repo_id = $1 AND state = 'open'`, [repoId]);
+  return batches.rows.map((row) => ({
+    batchId: String(row.batch_id),
+    annotationIds: Array.isArray(row.annotation_ids) ? row.annotation_ids.map(String) : [],
+    source: String(row.source ?? ''),
+  }));
+}
+
+async function openAnnotations(client: pg.PoolClient, repoId: number) {
+  const open = await client.query(
+    `SELECT * FROM annotation.annotations WHERE repo_id = $1 AND status IN ('open', 'in_progress') ORDER BY last_seq`,
+    [repoId],
+  );
+  return open.rows.map((row) => projectionFromRow(row));
+}
+
+async function savePullRequest(
+  client: pg.PoolClient,
+  row: { repoId: number; number: number; url: string | null; mergeSha: string; mergedBy: string | null },
+) {
+  await client.query(
+    `INSERT INTO annotation.merged_pull_requests (repo_id, pr, pr_url, merge_sha, merged_by)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (repo_id, pr) DO UPDATE SET pr_url = EXCLUDED.pr_url, merge_sha = EXCLUDED.merge_sha, merged_by = EXCLUDED.merged_by`,
+    [row.repoId, row.number, row.url, row.mergeSha, row.mergedBy],
+  );
+}
+
+async function booksInUse(client: pg.PoolClient, repoId: number) {
+  const books = await client.query(`SELECT DISTINCT book FROM annotation.annotations WHERE repo_id = $1`, [repoId]);
+  return books.rows.map((row) => row.book as string);
 }

@@ -104,6 +104,29 @@ export interface AnnotationRepository {
   openTriageIds(): Promise<string[]>;
   pendingVerdictIds(): Promise<string[]>;
   searchIds(query: string): Promise<string[]>;
+  tryLock(repoId: number): Promise<boolean>;
+  state(repoId: number): Promise<{ processedSha: string | null; categoryAlert: unknown }>;
+  stateForUpdate(repoId: number): Promise<{ processedSha: string | null; categoryAlert: unknown }>;
+  markProcessed(repoId: number, sha: string): Promise<void>;
+  finish(repoId: number, sha: string, alert: unknown): Promise<void>;
+  openBatches(repoId: number): Promise<{ batchId: string; annotationIds: string[]; source: string }[]>;
+  openAnnotations(repoId: number): Promise<Projection[]>;
+  savePullRequest(row: { repoId: number; number: number; url: string | null; mergeSha: string; mergedBy: string | null }): Promise<void>;
+  booksInUse(repoId: number): Promise<string[]>;
+  categoryCounts(repoId: number, book: string): Promise<Map<string, number>>;
+}
+
+export interface HistorySource {
+  moveToTip(): string;
+  tip(): string;
+  isAncestor(sha: string): boolean;
+  log(from: string, to: string): { sha: string; message: string }[];
+  show(sha: string, path: string): string | null;
+  exists(sha: string, path: string): boolean;
+  renames(before: string, after: string): { status: string; from?: string; to?: string }[];
+  tree(sha: string): string;
+  title(root: string, book: string): string | null;
+  categories(root: string, book: string): { id: string }[];
 }
 
 export interface BookCategory {
