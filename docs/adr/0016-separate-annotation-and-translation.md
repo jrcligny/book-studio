@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [D22](0022-single-modular-app.md): modules live under `src/modules/` and share `src/shared/` instead of packages.
 
 ## Context
 

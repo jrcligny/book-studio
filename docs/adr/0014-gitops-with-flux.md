@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded (2026-12-14). Production runs on one OVH VPS managed by Coolify v4, with Traefik and Postgres; see [docs/deploy/COOLIFY.md](../deploy/COOLIFY.md). Coolify deploys main from the Dockerfile; there is no Flux.
 
 ## Context
 
