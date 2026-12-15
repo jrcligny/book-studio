@@ -1,5 +1,5 @@
-import type { AppConfig } from '../lib/config.ts';
-import { getPool } from '../lib/db.ts';
+import type { AppConfig } from '../config/config.ts';
+import { getPool } from './db.ts';
 import type { KeyStore } from '../application/ports.ts';
 import type { ApiKeyPublic, ApiKeyRole, StoredApiKey } from '../domain/api-key.ts';
 import { asHash } from './tokens.ts';

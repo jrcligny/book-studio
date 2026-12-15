@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { InvalidState } from '../src/lib/errors.ts';
+import { InvalidState } from '../src/interface/errors.ts';
 import { assertTransition, type AnnotationEvent, type Projection } from '../src/domain/projection.ts';
 
 const human = { kind: 'human', id: 'jrcligny' };

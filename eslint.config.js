@@ -29,7 +29,6 @@ export default tseslint.config(
   {
     files: [
       '**/config/**/*.{ts,tsx}',
-      'modules/annotation/src/lib/config.ts',
       '**/*.{test,spec}.ts',
       '**/test/**',
       'scripts/**',

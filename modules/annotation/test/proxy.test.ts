@@ -32,9 +32,9 @@ process.env.AUTH_PROXY_USER_HEADER = 'X-Auth-Request-User';
 process.env.NODE_ENV = 'test';
 process.env.ANNOT_CACHE = cache;
 
-const { handleRequest } = await import('../src/lib/http.ts');
-const { closePool, resetDatabase } = await import('../src/lib/db.ts');
-const { config } = await import('../src/lib/config.ts');
+const { handleRequest } = await import('../src/interface/http.ts');
+const { closePool, resetDatabase } = await import('../src/infrastructure/db.ts');
+const { config } = await import('../src/config/config.ts');
 
 const cfg = config();
 

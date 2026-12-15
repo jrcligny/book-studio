@@ -1,7 +1,7 @@
 /** One-off migration. Startup runs the same step; this is for a manual rerun. */
-import { assertRuntime } from './src/lib/config.ts';
-import { closePool, migrate } from './src/lib/db.ts';
-import { initConfig } from './src/lib/runtime.ts';
+import { assertRuntime } from './src/config/config.ts';
+import { closePool, migrate } from './src/infrastructure/db.ts';
+import { initConfig } from './src/config/runtime.ts';
 
 const cfg = initConfig();
 try {
