@@ -1,12 +1,12 @@
 import { config as loadConfig, type AppConfig } from './config.ts';
-import { authenticate, requireCsrf, type Principal } from './auth.ts';
+import { authenticate, authorize, requireCsrf, type Principal } from './auth.ts';
 import { ensureReady, getPool, withTx } from './db.ts';
 import { HttpError, httpError } from './errors.ts';
 import { createAnnotation, postEvent, recordVerdict, startBatch } from './actions.ts';
 import { createApiKey, listApiKeys, revokeApiKey } from './keys.ts';
 import { reconcile, repoStatus } from './reconcile.ts';
-import { booksCheckoutReady, categoriesAt, mirrorOf, treeAt } from './books.ts';
-import { eventsFor, exportEvents, getAnnotation, listAnnotations, type Projection } from './store.ts';
+import { booksCheckoutReady, categoriesAt, locate, mirrorOf, readSource, treeAt } from './books.ts';
+import { ensureRepo, eventsFor, exportEvents, getAnnotation, listAnnotations, projectionFromRow, type Projection } from './store.ts';
 import { listBooks } from '@jrcligny/reader';
 
 export function publicAnnotation(a: Projection) {
@@ -102,12 +102,10 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
     return json({ role: principal.role, actor: principal.actor, on_behalf_of: principal.onBehalfOf ?? null, channel: principal.channel });
   }
   if (request.method === 'GET' && path === '/api/v1/keys') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'manage_keys');
     return json({ keys: await listApiKeys(cfg) });
   }
   if (request.method === 'POST' && path === '/api/v1/keys') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'manage_keys');
     const body = await readJson(request);
     const created = await createApiKey(cfg, body);
@@ -115,7 +113,6 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
   }
   const revokeKey = path.match(/^\/api\/v1\/keys\/(\d+)\/revoke$/);
   if (request.method === 'POST' && revokeKey) {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'manage_keys');
     return json({ key: await revokeApiKey(cfg, Number(revokeKey[1])) });
   }
@@ -136,10 +133,8 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
     return json({ categories: categoriesAt(root, decodeURIComponent(categories[1])) });
   }
   if (request.method === 'GET' && path === '/api/v1/annotations/export.jsonl') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'export');
     const result = await withTx(async (c) => {
-      const { ensureRepo } = await import('./store.ts');
       const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
       return exportEvents(c, { ...filterOf(url, cfg, principal), repoId: repo.id });
     });
@@ -153,27 +148,18 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
     });
   }
   if (request.method === 'GET' && path === '/api/v1/triage') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'read');
     const items = await withTx(async (c) => {
-      const repo = await import('./store.ts').then((m) => m.ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch));
+      const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
       const res = await c.query(
         `SELECT * FROM annotation.annotations WHERE repo_id = $1 AND triage <> 'none' AND status IN ('open', 'in_progress') ORDER BY last_seq DESC`,
         [repo.id],
       );
-      const { listAnnotations: _unused, ...rest } = { list: res.rows };
-      void rest;
-      const mapped = [];
-      for (const row of res.rows) {
-        const ann = await getAnnotation(c, row.annotation_id);
-        if (ann) mapped.push(publicAnnotation(ann));
-      }
-      return mapped;
+      return res.rows.map((row) => publicAnnotation(projectionFromRow(row)));
     });
     return json({ annotations: items });
   }
   if (request.method === 'GET' && path === '/api/v1/verdicts') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'read');
     const items = await withTx(async (c) => {
       const res = await c.query(
@@ -201,10 +187,8 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
     return json({ verdicts: items });
   }
   if (path === '/api/v1/annotations' && request.method === 'GET') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'read');
     const page = await withTx(async (c) => {
-      const { ensureRepo } = await import('./store.ts');
       const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
       return listAnnotations(c, { ...filterOf(url, cfg, principal), repoId: repo.id });
     });
@@ -222,7 +206,6 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
   }
   const one = path.match(/^\/api\/v1\/annotations\/([^/]+)$/);
   if (one && request.method === 'GET') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'read');
     const ann = await withTx((c) => getAnnotation(c, decodeURIComponent(one[1])));
     if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
@@ -230,7 +213,6 @@ async function route(request: Request, url: URL, principal: Principal, cfg: AppC
   }
   const ev = path.match(/^\/api\/v1\/annotations\/([^/]+)\/events$/);
   if (ev && request.method === 'GET') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'read');
     const id = decodeURIComponent(ev[1]);
     const events = await withTx(async (c) => {
@@ -322,10 +304,8 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
   const args = params.arguments ?? {};
   const text = async (value: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   if (name === 'list_annotations') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'read');
     const page = await withTx(async (c) => {
-      const { ensureRepo } = await import('./store.ts');
       const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
       return listAnnotations(c, {
         repoId: repo.id,
@@ -354,7 +334,6 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
       const ann = await getAnnotation(c, args.annotation_id);
       if (!ann) throw new HttpError(404, 'not_found', 'annotation not found');
       if (!ann.source || !ann.baseSha) return { annotation_id: ann.annotationId, source: null, text: null };
-      const { readSource, locate } = await import('./books.ts');
       const sourceText = readSource(cfg, ann.baseSha, ann.source);
       const quote = (ann.target?.selector as { quote?: { exact: string; prefix?: string; suffix?: string } } | undefined)?.quote;
       const located = quote ? locate(sourceText, quote) : null;
@@ -363,10 +342,8 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
     return text(found);
   }
   if (name === 'export_jsonl') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'export');
     const result = await withTx(async (c) => {
-      const { ensureRepo } = await import('./store.ts');
       const repo = await ensureRepo(c, cfg.booksOwner, cfg.booksName, cfg.booksBranch);
       return exportEvents(c, { repoId: repo.id, book: args.book, limit: args.limit ?? 500, cursor: args.cursor });
     });
@@ -377,7 +354,6 @@ async function callTool(principal: Principal, cfg: AppConfig, params: { name?: s
     return text({ event_id: result.eventId, seq: result.seq, status: result.annotation.status, annotation_id: result.annotation.annotationId });
   }
   if (name === 'add_comment') {
-    const { authorize } = await import('./auth.ts');
     authorize(principal, 'commented');
     const result = await withTx((c) => postEvent(c, cfg, principal, args.annotation_id, { type: 'commented', ...args }));
     return text({ event_id: result.eventId, seq: result.seq, status: result.annotation.status });

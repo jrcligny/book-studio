@@ -9,10 +9,10 @@
 
 ## 2. Quick cleanup
 
-- [ ] 2.1 Remove the dead code in the triage handler (`http.ts` around the unused destructure)
-- [ ] 2.2 Remove redundant `await import('./auth.ts'|'./store.ts')` where the module is already imported
-- [ ] 2.3 Map the triage `SELECT` rows in place instead of calling `getAnnotation` per row
-- [ ] 2.4 Share one `ThemeToggle` between the reader and the annotation module
+- [x] 2.1 Remove the dead code in the triage handler (`http.ts` around the unused destructure)
+- [x] 2.2 Remove redundant `await import('./auth.ts'|'./store.ts')` where the module is already imported
+- [x] 2.3 Map the triage `SELECT` rows in place instead of calling `getAnnotation` per row
+- [x] 2.4 Share one `ThemeToggle` between the reader and the annotation module
 
 ## 3. Typecheck
 
