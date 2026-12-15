@@ -48,6 +48,24 @@ module.exports = {
       },
     },
     {
+      name: 'application-no-framework',
+      severity: 'error',
+      comment: 'application/ depends on domain/ and ports only.',
+      from: { path: '^modules/annotation/src/application/' },
+      to: {
+        path: [
+          '^node:',
+          '^pg$',
+          '^astro$',
+          '^@jrcligny/reader',
+          '(^|/)node_modules/(pg|astro)(/|$)',
+          '(^|/)packages/reader/',
+          '(^|/)node_modules/@jrcligny/reader(/|$)',
+          '^modules/annotation/src/(infrastructure|lib|interface)/',
+        ],
+      },
+    },
+    {
       name: 'interface-no-infrastructure',
       severity: 'error',
       comment: 'interface/ must not import infrastructure/. No such imports exist yet.',
