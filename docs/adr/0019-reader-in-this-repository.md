@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [D22](0022-single-modular-app.md) and [D23](0023-reader-site-glossary-and-book-clis-dropped.md): the reader is the `src/modules/reading` module of the single app, and its Pages site is dropped.
 
 ## Context
 

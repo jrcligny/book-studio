@@ -1,6 +1,6 @@
 # Review annotations: specification
 
-Behavioral requirements that stay in sync with the code are the OpenSpec files [annotations](../../openspec/specs/annotations/spec.md), [anchoring](../../openspec/specs/anchoring/spec.md), [reconcile](../../openspec/specs/reconcile/spec.md), and [MCP](../../openspec/specs/mcp/spec.md). This document remains the architecture record, including §18. Decisions D1–D21 are in [docs/adr/](../adr/README.md) and indexed in §3.1. Where an older sentence and §18 disagree, §18 and the OpenSpec requirement describe what the code does.
+Behavioral requirements that stay in sync with the code are the OpenSpec files [annotations](../../openspec/specs/annotations/spec.md), [anchoring](../../openspec/specs/anchoring/spec.md), [reconcile](../../openspec/specs/reconcile/spec.md), and [MCP](../../openspec/specs/mcp/spec.md). This document remains the architecture record, including §18. Decisions D1–D23 are in [docs/adr/](../adr/README.md) and indexed in §3.1. Where an older sentence and §18 disagree, §18 and the OpenSpec requirement describe what the code does.
 
 Status: draft, schema version `1.0`. This document lives in `jrcligny/book-studio`. The annotation service it describes is not implemented yet. The reader library that today lives in [`jrcligny/ai-generated-books`](https://github.com/jrcligny/ai-generated-books) (`tools/reader`, branch `feat/reader`, [PR #22](https://github.com/jrcligny/ai-generated-books/pull/22)) will move to `packages/reader` in this repository (decision, section 3.5). Until that move, only that library exists: the renderer, the source map, the category loader and the static category checks. This document defines the architecture, the data model, the rules and the integrations that the service must follow.
 
@@ -72,15 +72,15 @@ The books in this repository are AI-generated. Human review produces remarks on 
 
 ### 3.1 Decisions
 
-Decisions D1–D21 are recorded in [docs/adr/](../adr/README.md). This section is the index. Do not restate a decision here; link the ADR so a shorter spec cannot drop it.
+Decisions D1–D23 are recorded in [docs/adr/](../adr/README.md). This section is the index. Do not restate a decision here; link the ADR so a shorter spec cannot drop it.
 
 | # | Decision | Record |
 |---|---|---|
 | D1 | Postgres is the source of truth. | [ADR 0001](../adr/0001-postgres-source-of-truth.md) |
 | D2 | JSONL is an export format only. | [ADR 0002](../adr/0002-jsonl-export-only.md) |
 | D3 | Annotations do not live in the book repository. | [ADR 0003](../adr/0003-annotations-outside-the-book-repository.md) |
-| D4 | Hosting: single-node k3s on an OVH VPS. | [ADR 0004](../adr/0004-single-node-k3s.md) |
-| D5 | Exposure only through a Cloudflare Tunnel. | [ADR 0005](../adr/0005-cloudflare-tunnel.md) |
+| D4 | Hosting: single-node k3s on an OVH VPS. Superseded 2026-12-14 (Coolify). | [ADR 0004](../adr/0004-single-node-k3s.md) |
+| D5 | Exposure only through a Cloudflare Tunnel. Superseded 2026-12-14 (Coolify, Traefik). | [ADR 0005](../adr/0005-cloudflare-tunnel.md) |
 | D6 | Superseded 2026-12-14. Human login is oauth2-proxy. | [ADR 0006](../adr/0006-oauth2-proxy.md) |
 | D7 | The annotation module only reads the books repository. | [ADR 0007](../adr/0007-read-only-books-repository.md) |
 | D8 | The default branch is the only baseline. | [ADR 0008](../adr/0008-default-branch-baseline.md) |
@@ -89,14 +89,16 @@ Decisions D1–D21 are recorded in [docs/adr/](../adr/README.md). This section i
 | D11 | One renderer. | [ADR 0011](../adr/0011-one-renderer.md) |
 | D12 | An MCP server is the AI channel. | [ADR 0012](../adr/0012-mcp-ai-channel.md) |
 | D13 | Anchors are content-based hunks. | [ADR 0013](../adr/0013-content-based-anchors.md) |
-| D14 | GitOps with Flux from one repository. | [ADR 0014](../adr/0014-gitops-with-flux.md) |
+| D14 | GitOps with Flux from one repository. Superseded 2026-12-14 (Coolify). | [ADR 0014](../adr/0014-gitops-with-flux.md) |
 | D15 | Development from an iPad: Safari and GitHub Codespaces. | [ADR 0015](../adr/0015-ipad-and-codespaces.md) |
 | D16 | Annotation and translation are separate modules. | [ADR 0016](../adr/0016-separate-annotation-and-translation.md) |
 | D17 | Priority: reader, then annotation MVP, then export add-ons, then translation. | [ADR 0017](../adr/0017-priority-order.md) |
 | D18 | Superseded 2026-12-14. GitHub identity through oauth2-proxy. | [ADR 0018](../adr/0018-github-identity-via-proxy.md) |
 | D19 | The reader is implemented in this repository, as `packages/reader`. | [ADR 0019](../adr/0019-reader-in-this-repository.md) |
-| D20 | Postgres is CloudNativePG on the VPS. | [ADR 0020](../adr/0020-cloudnativepg.md) |
+| D20 | Postgres is CloudNativePG on the VPS. Superseded 2026-12-14 (Coolify). | [ADR 0020](../adr/0020-cloudnativepg.md) |
 | D21 | Merging a pull request never resolves annotations automatically. | [ADR 0021](../adr/0021-merge-never-resolves.md) |
+| D22 | One application organized in modules; packages and workspaces are dropped. | [ADR 0022](../adr/0022-single-modular-app.md) |
+| D23 | The reader Pages site, the glossary feature, and the book CLIs are dropped. | [ADR 0023](../adr/0023-reader-site-glossary-and-book-clis-dropped.md) |
 
 Why not keep JSONL in the repository (the previous design): the journals needed `merge=union` plus conflict rules between branches, a CI that re-anchored and pushed commits, a squash-merge workaround with a post-merge job, comments public with the repository, and no way to query. A database removes those problems.
 

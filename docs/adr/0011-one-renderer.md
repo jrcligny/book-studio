@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Since [D23](0023-reader-site-glossary-and-book-clis-dropped.md) the annotation app is the only consumer.
 
 ## Context
 
