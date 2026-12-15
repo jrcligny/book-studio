@@ -4,27 +4,26 @@
 
 Status: specified, not built. Export add-ons come after the annotation MVP and before translation.
 
-Book PDF and chapter cheat sheets are independent add-ons. They consume the shared reader and the book configuration. They do not import the annotation or translation modules. The migration off the unmerged pandoc and markdown-it chains is [docs/exports/DESIGN.md](../../../docs/exports/DESIGN.md). What the reader chrome must show is [docs/reader/SPEC.md](../../../docs/reader/SPEC.md) §15.
+A book can opt in to a print PDF and to chapter cheat sheets. How the exports are built, the add-on interface, and the migration off the unmerged pandoc and markdown-it chains are [docs/exports/DESIGN.md](../../../docs/exports/DESIGN.md). What the reader must do is [docs/reader/SPEC.md](../../../docs/reader/SPEC.md) §7.
 
 ## Requirements
 
-### Requirement: One Markdown pipeline
-An add-on MUST build artifacts from `src/modules/reading` output and the book configuration. It MUST NOT parse chapter Markdown with pandoc, markdown-it, or a private pipeline. Book content SHALL stay in `jrcligny/ai-generated-books`. The toolchain SHALL live in this repository under `addons/`.
+### Requirement: Exports match the reading view
+An exported artifact SHALL show each piece's text, headings, and diagrams as the annotation reading view renders them, in the order of `book.yml`. Book content SHALL stay in `jrcligny/ai-generated-books`. How add-ons reuse the renderer is [docs/exports/DESIGN.md](../../../docs/exports/DESIGN.md) §2.
 
 #### Scenario: PDF build of a chapter
 - **GIVEN** a book whose pieces are listed in `book.yml`
-- **WHEN** the PDF add-on builds
-- **THEN** chapter HTML comes from `render()`
+- **WHEN** the PDF export builds
+- **THEN** each chapter's text and headings match the reading view
 - **AND** piece order comes from `book.yml`, not from a README link regex
 
-### Requirement: Add-ons do not import modules
-`addons/pdf` and `addons/cheatsheet` MUST NOT import `src/modules/annotation` or `src/modules/translation`. They MAY depend on `src/modules/reading` and on files read at a git SHA. An English artifact MUST be the same add-on pointed at `i18n/en/` when those files exist, and it MUST produce nothing for that locale when they do not.
+### Requirement: English artifacts follow the English files
+An English artifact SHALL be built only from the book's `i18n/en/` files. When they do not exist, no English artifact SHALL be produced.
 
 #### Scenario: English files absent
 - **GIVEN** a book with no `i18n/en/` tree
-- **WHEN** the PDF add-on is asked for an English artifact
+- **WHEN** the PDF export is asked for an English artifact
 - **THEN** it produces no English file
-- **AND** it does not call the translation module
 
 ### Requirement: Opt-in configuration
 A book SHALL declare artifacts under `exports` in `book.yml`. A book with no `exports` key MUST publish no add-on artifacts. Unknown add-on ids MAY be ignored. The reader MUST NOT run the add-ons during the GitHub Pages build.
@@ -71,23 +70,15 @@ When `exports` is enabled and the artifact exists, the reader chrome SHALL show 
 - **AND** the label is English
 
 ### Requirement: Distribution
-Books CI SHALL run the enabled add-ons on the default branch or on a release tag, using the published reader and the add-on packages. Artifacts MUST go to a GitHub Release and MAY also be copied to a stable Pages path under the book. The workflow that runs them belongs to the books repository.
+Books CI SHALL run the enabled exports on the default branch or on a release tag. Artifacts MUST go to a GitHub Release. The workflow that runs them belongs to the books repository.
 
 #### Scenario: Release tag
 - **GIVEN** a release tag of a book whose PDF export is enabled
 - **WHEN** books CI finishes
 - **THEN** the PDF is attached to the GitHub Release
 
-### Requirement: Later add-ons use the same interface
-EPUB, print-friendly HTML, a per-chapter PDF, and slides are ideas only. If one is built, it MUST be a new add-on with the same input and artifact output, and it MUST NOT add a second Markdown renderer. None of them SHALL be scheduled by this spec.
-
-#### Scenario: Someone starts an EPUB pipeline with pandoc
-- **GIVEN** a proposal to add EPUB
-- **WHEN** it introduces a Markdown parser other than the shared reader
-- **THEN** it does not satisfy this contract
-
 ## Related
 
 - Design and the unmerged source branches: [docs/exports/DESIGN.md](../../../docs/exports/DESIGN.md)
-- Reader chrome: [docs/reader/SPEC.md](../../../docs/reader/SPEC.md) §15
+- Reader: [docs/reader/SPEC.md](../../../docs/reader/SPEC.md) §7
 - English files, later: [translation](../translation/spec.md)

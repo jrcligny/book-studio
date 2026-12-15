@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Status: implemented in `src/shared/anchoring` and used by the annotation module on reconcile and capture.
+Status: implemented and used by the annotation service on reconcile and capture.
 
 An annotation is tied to a passage the way a diff hunk is. The quote plus the context before and after it is the identity of the anchor. A stored character position is only a hint. The algorithm, thresholds, and triage rules are specified here and in [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §5 and §9. Starting thresholds are configuration, not a second source of truth (decision record §17 item 15).
 
@@ -118,5 +118,5 @@ The service MUST NOT automatically rewrite a `book` or `cross_chapter` annotatio
 ## Related
 
 - Normative algorithm and thresholds: [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §5 and §9
-- Library: `src/shared/anchoring`
+- Code layout: [AGENTS.md](../../../AGENTS.md) and [ADR 0022](../../../docs/adr/0022-single-modular-app.md)
 - Who runs re-anchoring: [reconcile](../reconcile/spec.md)

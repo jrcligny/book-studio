@@ -160,7 +160,7 @@ Production runs on Coolify at <https://book-studio.jrc-solutions.ovh>: see [docs
 
 ## Decisions
 
-Decisions D1–D21 are recorded as ADRs in [`docs/adr/`](docs/adr/README.md). Some early hosting decisions (k3s, Cloudflare Tunnel) were later replaced by the Coolify deployment described above.
+Decisions D1–D23 are recorded as ADRs in [`docs/adr/`](docs/adr/README.md). Some early hosting decisions (k3s, Cloudflare Tunnel) were later replaced by the Coolify deployment described above.
 
 ## Priorities
 

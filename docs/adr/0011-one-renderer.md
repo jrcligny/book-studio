@@ -14,7 +14,9 @@ There is one renderer.
 
 ## Consequence
 
-The reading view of the service is `packages/reader` in app mode, the same `render()` as the GitHub Pages site (reader SPEC §12).
+`render()` in `src/modules/reading/domain/render/` is the only Markdown renderer. It is pure: no file access, all context through its options. The annotation reading view and the future export add-ons use it; an add-on must not bring a second Markdown pipeline (pandoc, markdown-it, or a private one). Highlights attach to its output through DOM ranges and never render the chapter again. Page scripts use only the source-map helpers (`#modules/reading/browser`).
+
+Amended 2026-12-15: the implementation constraints of the former OpenSpec requirement "One pure renderer" are recorded here (D22, D23).
 
 ## Source
 

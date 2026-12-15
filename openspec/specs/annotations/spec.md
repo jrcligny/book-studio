@@ -2,26 +2,26 @@
 
 ## Purpose
 
-Status: annotation MVP implemented in `src/modules/annotation`. Postgres is the source of truth. JSONL is an export, not the store.
+Status: annotation MVP implemented. The event history is the source of truth; JSONL is an export, not the store.
 
-This spec is the behavioral contract of review remarks: events, projections, categories, identity, and the rule that humans decide. Decisions D1–D21 are in [docs/adr/](../../../docs/adr/README.md) and indexed from [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §3.1. Table layouts stay in that spec. The event shape is [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json). A sample export is [example.jsonl](../../../docs/annotations/example.jsonl). Anchors, reconcile, and MCP are separate specs and stay in sync with this one.
+This spec is the behavioral contract of review remarks: events, projections, categories, identity, and the rule that humans decide. Decisions D1–D23 are in [docs/adr/](../../../docs/adr/README.md) and indexed from [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §3.1. Table layouts stay in that spec. The event shape is [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json). A sample export is [example.jsonl](../../../docs/annotations/example.jsonl). Anchors, reconcile, and MCP are separate specs and stay in sync with this one.
 
 ## Requirements
 
-### Requirement: Postgres is the source of truth
-Annotation state MUST live in an append-only `events` table in Postgres schema `annotation`. The service SHALL NOT store annotations in the books repository and SHALL NOT write to that repository.
+### Requirement: Annotation history is append-only
+Every change to an annotation SHALL be recorded as a new event, and a recorded event MUST NOT be edited or deleted. The service SHALL NOT store annotations in the books repository and SHALL NOT write to that repository. Where events are stored is [ADR 0001](../../../docs/adr/0001-postgres-source-of-truth.md).
 
 #### Scenario: A remark is recorded
 - **GIVEN** a reviewer captures a remark on a chapter
 - **WHEN** the service accepts it
-- **THEN** it appends a `created` event
+- **THEN** it records a `created` event
 - **AND** no file under the books repository changes
 
 #### Scenario: An error is corrected
 - **GIVEN** an event that was recorded with a wrong comment
 - **WHEN** someone corrects it
-- **THEN** a new event is appended
-- **AND** the original row is not updated or deleted by the application role
+- **THEN** a new event is recorded
+- **AND** the original event is unchanged in the history and in the export
 
 ### Requirement: Payload matches the event schema
 Every stored payload and every export line MUST validate against `annotation-event.schema.json` before it is accepted. The service SHALL set `schema_version`, `event_id`, `ts`, and `actor`. `seq` and `recorded_at` MUST appear on export lines and MUST NOT be required in the stored payload. The literal `pending` MUST NOT be stored as `resolved_in_sha`.
@@ -100,7 +100,7 @@ A new annotation MUST use a category id on the book's resolved list at the curre
 - **THEN** resolution fails
 
 ### Requirement: Only chapter files are annotatable
-The service MUST accept annotations on chapter Markdown of a book and MUST reject `PLAN.md`, `STYLE.md`, and `README.md`. A path under `i18n/<lang>/` SHALL be treated as another Markdown file, with `lang` derived from the path, and MUST NOT require the translation module.
+The service MUST accept annotations on chapter Markdown of a book and MUST reject `PLAN.md`, `STYLE.md`, and `README.md`. A path under `i18n/<lang>/` SHALL be treated as another Markdown file, with `lang` derived from the path. Annotating it SHALL NOT depend on the translation workflow.
 
 #### Scenario: Style guide is not a target
 - **GIVEN** a path that ends in `STYLE.md`
@@ -111,7 +111,7 @@ The service MUST accept annotations on chapter Markdown of a book and MUST rejec
 - **GIVEN** a file `<book>/i18n/en/03-ch02.md` in the git tree
 - **WHEN** a remark is captured on it
 - **THEN** the annotation source is that path
-- **AND** the annotation module does not import translation tables
+- **AND** annotating it needs no translation record
 
 ### Requirement: Three state dimensions
 Each annotation SHALL have a status (`open`, `in_progress`, or `resolved`), an anchor state (`exact`, `drifted`, or `orphaned`), and a triage flag. An ambiguous match MUST be stored as anchor state `drifted` with method `ambiguous`, not as a separate anchor state.
@@ -265,15 +265,6 @@ Annotation UI chrome MUST use ink, slate, and blue as an accent. Category colour
 - **WHEN** it is shown in the reader or the annotation app
 - **THEN** the key callout uses an amber hue and the tip callout uses a blue hue
 
-### Requirement: Modules stay separate
-`src/modules/annotation` MUST NOT import `src/modules/translation`. Shared behavior SHALL live in `src/modules/reading`, `src/shared/anchoring`, or `src/shared/git`.
-
-#### Scenario: A translation file is annotated
-- **GIVEN** a translated chapter that exists in git
-- **WHEN** the annotation module re-anchors a remark on it
-- **THEN** it uses only the file path and the anchoring library
-- **AND** it does not call translation code
-
 ### Requirement: Scope guard is not in the MVP
 The 80-non-whitespace-code-point scope guard described in the annotation spec §11.7 is not implemented. The MVP MUST NOT pretend a batch was checked by that guard. After reconcile, a category that is still used but no longer on the book's list SHALL be reported on `repo_state.category_alert` and MUST NOT block the books repository.
 
@@ -285,7 +276,7 @@ The 80-non-whitespace-code-point scope guard described in the annotation spec §
 
 ## Related
 
-- Decisions D1–D21 and §18 implementation notes: [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md)
+- Decisions D1–D23 and §18 implementation notes: [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md)
 - Schema: [annotation-event.schema.json](../../../docs/annotations/annotation-event.schema.json)
 - Sample: [example.jsonl](../../../docs/annotations/example.jsonl)
 - [Anchoring](../anchoring/spec.md), [reconcile](../reconcile/spec.md), [MCP](../mcp/spec.md)

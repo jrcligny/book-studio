@@ -2,19 +2,19 @@
 
 ## Purpose
 
-Status: implemented in `src/modules/reading`, used by the annotation app.
+Status: implemented, used by the annotation app.
 
 The reader is the one Markdown renderer of book-studio. It renders a chapter for the annotation reading view, maps every displayed character of an annotatable block back to the normalised Markdown source, loads the book structure, and resolves annotation categories. It never stores annotations. The details are in [docs/reader/SPEC.md](../../../docs/reader/SPEC.md); decisions are D11, D19, D22, and D23 in [docs/adr](../../../docs/adr/README.md).
 
 ## Requirements
 
-### Requirement: One pure renderer
-`render(markdown)` SHALL return HTML and a source map without reading the disk, and the same function SHALL run in Node and in the browser. The static site and the annotation app MUST inject that HTML unchanged.
+### Requirement: The reading view shows the rendered chapter
+The annotation reading view SHALL show the chapter HTML rendered from the normalised Markdown. Highlights SHALL attach to that HTML without rendering the chapter again. Raw HTML in a chapter MUST NOT be emitted. The renderer's design is [ADR 0011](../../../docs/adr/0011-one-renderer.md).
 
 #### Scenario: Chapter HTML is not re-rendered by the app
-- **GIVEN** a chapter rendered by `render()`
+- **GIVEN** a chapter with annotations
 - **WHEN** the annotation app shows the reading view
-- **THEN** the article HTML is the renderer output
+- **THEN** the article is the rendered chapter
 - **AND** annotation highlights attach through DOM ranges and do not render the article again
 
 #### Scenario: Raw HTML in a chapter is not emitted
@@ -102,6 +102,6 @@ Key callouts MUST be amber and tip callouts MUST be blue, in the light theme and
 
 ## Related
 
-- Architecture and the full contract: [docs/reader/SPEC.md](../../../docs/reader/SPEC.md)
+- The full contract: [docs/reader/SPEC.md](../../../docs/reader/SPEC.md)
 - How annotations use the source map: [anchoring](../anchoring/spec.md) and [docs/annotations/SPEC.md](../../../docs/annotations/SPEC.md) §5
 - Export add-ons that reuse the renderer: [exports](../exports/spec.md)
