@@ -79,7 +79,7 @@
 
 ## 12. Archive
 
-- [ ] 12.1 `openspec archive` this change so `openspec/specs` stays the source of truth
-- [ ] 12.2 Update `AGENTS.md` to the final layout
-- [ ] 12.3 `docs/deploy/COOLIFY.md` and `README.md` match the tree
-- [ ] 12.4 `npm run validate:specs` passes
+- [x] 12.1 `openspec archive` this change so `openspec/specs` stays the source of truth
+- [x] 12.2 Update `AGENTS.md` to the final layout
+- [x] 12.3 `docs/deploy/COOLIFY.md` and `README.md` match the tree
+- [x] 12.4 `npm run validate:specs` passes

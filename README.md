@@ -96,7 +96,7 @@ book-studio/
     anchoring/         # content-based anchors: exact + prefix + suffix, fuzzy hunk apply, triage primitives
     platform/          # shared but thin: Access JWT, git mirror, ULID, event-envelope helpers
   modules/
-    annotation/        # tables, events, UI routes, MCP tools (schema `annotation`)
+    annotation/        # schema `annotation`. src/: domain, application, infrastructure, interface, config, compose.ts
     translation/       # later: tables, events, UI routes, MCP tools (schema `translation`)
   addons/
     pdf/               # whole-book PDF, O'Reilly 7 × 9.19 in print format
@@ -124,7 +124,7 @@ The books, their category files, hand-written cheat-sheet sources, `book.yml` / 
 - **`modules/annotation` and `modules/translation` do not import each other.** Each owns its Postgres schema, events, UI routes and MCP tools.
 - **Add-ons** depend on `packages/reader` and on the book configuration. They do not import the annotation or translation modules. An English PDF, later, is just the reader pointed at `i18n/en/` files, if those files exist in git.
 - `packages/reader` depends on nothing in `modules/` or `addons/`.
-- `packages/anchoring` may use `packages/reader` for `normalizeSource` and block ranges. It does not depend on a module.
+- `packages/anchoring` does not import `packages/reader`. The reader re-exports `normalizeSource` from anchoring. Anchoring does not depend on a module.
 - `packages/platform` depends on neither module.
 
 Annotations on a translated chapter do not couple the two modules: the annotation target is a file path such as `<book>/i18n/en/03-ch02.md`, plus an optional `lang` derived from that path. The annotation module treats it as another Markdown file in the git tree at a SHA (translation DESIGN §12.4, annotation SPEC §3.6).

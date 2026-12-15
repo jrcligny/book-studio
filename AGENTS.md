@@ -21,7 +21,18 @@ book-studio/
   deploy/                entrypoint used by the production image
 ```
 
-`modules/annotation/src/lib/` is the service today. The target layout (domain, application, ports, infrastructure, interface, config) is [openspec/changes/clean-architecture/design.md](openspec/changes/clean-architecture/design.md). New code follows that layout. Do not add another grab-bag module under `lib/`.
+`modules/annotation/src/` is the service:
+
+```text
+domain/            projection, state machine, entities, errors
+application/       one use case per file, depending on ports
+infrastructure/    Postgres, the git mirror, the filesystem, crypto
+interface/         HTTP, MCP, Astro pages, views
+config/            reads process.env once
+compose.ts         composition root
+```
+
+`interface/` reaches Postgres and git only through `compose.ts`. There is no `lib/`.
 
 The books stay in `jrcligny/ai-generated-books`. This repo does not contain them.
 
@@ -39,10 +50,11 @@ The books stay in `jrcligny/ai-generated-books`. This repo does not contain them
 
 Dependencies point inward.
 
-- `domain/` is pure. It does not import `pg`, `astro`, `node:*`, `process.env`, or `HttpError`.
-- `application/` depends only on `domain/` and on ports.
+- `domain/` is pure. It does not import `pg`, `astro`, `node:*`, `process.env`, `HttpError`, or any outer layer.
+- `application/` depends only on `domain/` and on ports. It does not import `infrastructure/`, `interface/`, `config/`, or `compose.ts`.
 - `infrastructure/` implements the ports (Postgres, git mirror, crypto, filesystem).
-- `interface/` (REST, MCP, Astro pages and views) calls use cases and maps `DomainError` to HTTP.
+- `interface/` (REST, MCP, Astro pages and views) calls use cases and maps `DomainError` to HTTP. It does not import `infrastructure/`.
+- `compose.ts` is the only module under `src/` besides `infrastructure/` that may import `infrastructure/`.
 - `process.env` is read only in `config/`, once at startup, and the resulting object is passed in.
 
 `packages/anchoring` is a pure library: no `pg`, no `astro`, no `node:*`, no `@jrcligny/reader`. Thresholds are arguments, not environment reads.
