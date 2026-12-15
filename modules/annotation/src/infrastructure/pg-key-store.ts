@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import type { AppConfig } from '../config/config.ts';
 import { getPool } from './db.ts';
 import type { KeyStore } from '../application/ports.ts';
@@ -23,6 +24,20 @@ function publicKey(row: Record<string, unknown>): ApiKeyPublic {
   };
 }
 
+async function insertKey(pool: pg.Pool, input: { prefix: string; hash: Uint8Array; name: string; role: ApiKeyRole }): Promise<ApiKeyPublic | 'duplicate'> {
+  try {
+    const res = await pool.query(
+      `INSERT INTO annotation.api_keys (prefix, key_hash, name, role) VALUES ($1, $2, $3, $4)
+       RETURNING ${PUBLIC_COLUMNS}`,
+      [input.prefix, input.hash, input.name, input.role],
+    );
+    return publicKey(res.rows[0]);
+  } catch (err) {
+    if ((err as { code?: string }).code === '23505') return 'duplicate';
+    throw err;
+  }
+}
+
 export function pgKeyStore(cfg: AppConfig): KeyStore {
   const pool = () => getPool(cfg);
   return {
@@ -33,17 +48,7 @@ export function pgKeyStore(cfg: AppConfig): KeyStore {
       return res.rows.map(publicKey);
     },
     async insert(input) {
-      try {
-        const res = await pool().query(
-          `INSERT INTO annotation.api_keys (prefix, key_hash, name, role) VALUES ($1, $2, $3, $4)
-           RETURNING ${PUBLIC_COLUMNS}`,
-          [input.prefix, input.hash, input.name, input.role],
-        );
-        return publicKey(res.rows[0]);
-      } catch (err) {
-        if ((err as { code?: string }).code === '23505') return 'duplicate';
-        throw err;
-      }
+      return insertKey(pool(), input);
     },
     async revoke(id) {
       const res = await pool().query(

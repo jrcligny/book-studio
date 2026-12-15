@@ -42,38 +42,7 @@ export function renderSessionHeader(chrome: SessionChrome): string {
   return `<div class="flex shrink-0 items-center gap-2">${name}${link}</div>`;
 }
 
-export function renderAuthErrorPage(opts: {
-  status: 401 | 403;
-  login: string;
-  message: string;
-  requestId: string;
-  loginUrl: string;
-  logoutUrl: string;
-}): string {
-  const expired = opts.status === 401;
-  const title = expired ? 'Session expirée' : 'Accès refusé';
-  const lead = expired
-    ? "Votre session n'est plus valide. Reconnectez-vous avec GitHub pour continuer."
-    : "Ce compte GitHub n'est pas autorisé à ouvrir cet espace.";
-  const href = escapeHtml(expired ? opts.loginUrl : opts.logoutUrl);
-  const button = expired
-    ? `<a class="btn" href="${href}">${GITHUB_ICON}Se reconnecter avec GitHub</a>`
-    : `<a class="btn" href="${href}">Se déconnecter</a>`;
-  const details = [
-    `<div>${opts.status}</div>`,
-    `<div>${escapeHtml(opts.message)}</div>`,
-    opts.login ? `<div>${escapeHtml(opts.login)}</div>` : '',
-    opts.requestId ? `<div>Request ID : ${escapeHtml(opts.requestId)}</div>` : '',
-  ].join('');
-  return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="color-scheme" content="light dark">
-  <title>${title} · JRC Solutions</title>
-  <style>
+const AUTH_PAGE_CSS = `
     :root {
       color-scheme: light dark;
       --bg: #eef1f7;
@@ -162,7 +131,44 @@ export function renderAuthErrorPage(opts: {
     details summary::-webkit-details-marker { display: none; }
     details div { margin-top: 8px; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
     @media (max-width: 420px) { .card { padding: 30px 22px 24px; border-radius: 18px; } h1 { font-size: 22px; } }
-  </style>
+`;
+
+export function renderAuthErrorPage(opts: {
+  status: 401 | 403;
+  login: string;
+  message: string;
+  requestId: string;
+  loginUrl: string;
+  logoutUrl: string;
+}): string {
+  const expired = opts.status === 401;
+  const title = expired ? 'Session expirée' : 'Accès refusé';
+  const lead = expired
+    ? "Votre session n'est plus valide. Reconnectez-vous avec GitHub pour continuer."
+    : "Ce compte GitHub n'est pas autorisé à ouvrir cet espace.";
+  const href = escapeHtml(expired ? opts.loginUrl : opts.logoutUrl);
+  const button = expired
+    ? `<a class="btn" href="${href}">${GITHUB_ICON}Se reconnecter avec GitHub</a>`
+    : `<a class="btn" href="${href}">Se déconnecter</a>`;
+  const details = [
+    `<div>${opts.status}</div>`,
+    `<div>${escapeHtml(opts.message)}</div>`,
+    opts.login ? `<div>${escapeHtml(opts.login)}</div>` : '',
+    opts.requestId ? `<div>Request ID : ${escapeHtml(opts.requestId)}</div>` : '',
+  ].join('');
+  return authErrorDocument(title, lead, button, details);
+}
+
+function authErrorDocument(title: string, lead: string, button: string, details: string): string {
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>${title} · JRC Solutions</title>
+  <style>${AUTH_PAGE_CSS}  </style>
 </head>
 <body>
   <main class="card">

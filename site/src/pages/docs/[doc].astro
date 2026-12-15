@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { DOC_PAGES, renderDoc } from '../../lib/content';
+import { DOC_PAGES } from '../../lib/content';
+import { renderDoc } from '../../lib/render-doc';
 
 export function getStaticPaths() {
   return DOC_PAGES.map((doc) => ({ params: { doc: doc.id } }));

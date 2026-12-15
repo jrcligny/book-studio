@@ -88,6 +88,24 @@ export function proxyPrincipal(request: Request, cfg: AppConfig, channel: Princi
   };
 }
 
+function devRequestPrincipal(request: Request, cfg: AppConfig, channel: Principal['channel']): Principal {
+  const role = (request.headers.get('x-annot-dev-role') || (channel === 'mcp' ? 'ai-writer' : 'reviewer')) as Role;
+  const known: Role[] = ['reviewer', 'viewer', 'ai-reader', 'ai-judge', 'ai-writer', 'notifier'];
+  if (!known.includes(role)) throw new Forbidden('unknown dev role');
+  const principal = devPrincipal(cfg, role, channel === 'mcp' || role.startsWith('ai') ? 'mcp' : channel);
+  if (channel === 'mcp' && principal.kind === 'human') {
+    return {
+      kind: 'ai',
+      role: 'ai-writer',
+      channel: 'mcp',
+      actor: { kind: 'ai', id: `mcp:${cfg.devActorId}`, model: cfg.devModel },
+      onBehalfOf: { kind: 'human', id: cfg.devActorId },
+      principal: cfg.devEmail,
+    };
+  }
+  return principal;
+}
+
 export async function authenticate(request: Request, cfg: AppConfig): Promise<Principal> {
   const url = new URL(request.url);
   const channel = channelOf(url);
@@ -96,21 +114,7 @@ export async function authenticate(request: Request, cfg: AppConfig): Promise<Pr
   }
   if (cfg.authMode === 'dev') {
     if (cfg.nodeEnv === 'production') throw new DomainError(500, 'misconfigured', 'dev auth is refused in production');
-    const role = (request.headers.get('x-annot-dev-role') || (channel === 'mcp' ? 'ai-writer' : 'reviewer')) as Role;
-    const known: Role[] = ['reviewer', 'viewer', 'ai-reader', 'ai-judge', 'ai-writer', 'notifier'];
-    if (!known.includes(role)) throw new Forbidden('unknown dev role');
-    const principal = devPrincipal(cfg, role, channel === 'mcp' || role.startsWith('ai') ? 'mcp' : channel);
-    if (channel === 'mcp' && principal.kind === 'human') {
-      return {
-        kind: 'ai',
-        role: 'ai-writer',
-        channel: 'mcp',
-        actor: { kind: 'ai', id: `mcp:${cfg.devActorId}`, model: cfg.devModel },
-        onBehalfOf: { kind: 'human', id: cfg.devActorId },
-        principal: cfg.devEmail,
-      };
-    }
-    return principal;
+    return devRequestPrincipal(request, cfg, channel);
   }
   if (cfg.authMode !== 'proxy') {
     throw new DomainError(500, 'misconfigured', 'production auth mode is not configured');
