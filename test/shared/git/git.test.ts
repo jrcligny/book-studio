@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -102,6 +103,31 @@ test('git reads its environment from the options, and a known_hosts value pins t
   assert.equal(mirror.exists(mirror.tip(), 'missing.md'), false);
   assert.equal(mirror.show(mirror.tip(), 'missing.md'), null);
   assert.equal(mirror.isAncestor(mirror.tip()), true);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('archive extracts a tree larger than the 1 MiB execFileSync buffer', () => {
+  const root = mkdtempSync(join(tmpdir(), 'books-archive-'));
+  const cacheDir = join(root, 'cache');
+  mkdirSync(cacheDir);
+  git(root, ['init', '-b', 'main']);
+  git(root, ['config', 'user.email', 't@example.com']);
+  git(root, ['config', 'user.name', 'T']);
+  // Incompressible content, so the archive stays above 1.2 MiB.
+  const blob = randomBytes(1400 * 1024);
+  writeFileSync(join(root, 'big.bin'), blob);
+  writeFileSync(join(root, 'README.md'), 'books\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-m', 'big']);
+  const mirror = new GitMirror({ path: root, cacheDir, branch: 'main' });
+  const sha = mirror.tip();
+  const archiveSize = execFileSync('git', ['archive', sha], { cwd: root, maxBuffer: 64 * 1024 * 1024 }).length;
+  assert.ok(archiveSize > 1.2 * 1024 * 1024, `archive is ${archiveSize} bytes`);
+  const dest = join(root, 'extracted');
+  mirror.archive(sha, dest);
+  assert.equal(readFileSync(join(dest, '.extracted'), 'utf8'), sha);
+  assert.equal(readFileSync(join(dest, 'README.md'), 'utf8'), 'books\n');
+  assert.ok(readFileSync(join(dest, 'big.bin')).equals(blob));
   rmSync(root, { recursive: true, force: true });
 });
 });

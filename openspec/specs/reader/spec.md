@@ -100,6 +100,27 @@ Key callouts MUST be amber and tip callouts MUST be blue, in the light theme and
 - **WHEN** the page is shown in either theme
 - **THEN** the key hue is amber and the tip hue is blue
 
+
+### Requirement: Books home page distinguishes an empty repository from a load failure
+The books home page SHALL list the books at the default-branch tip. When the repository genuinely contains no books, it SHALL show an empty state saying there are no books at the default-branch tip. When the books cannot be loaded or extracted, the home page MUST NOT show that empty state: it SHALL answer with HTTP 500 and a message saying the books could not be loaded, and the failure SHALL be logged on the server.
+
+#### Scenario: Repository with books
+- **GIVEN** a books repository whose default-branch tip contains books
+- **WHEN** the owner opens the home page
+- **THEN** the page lists those books
+
+#### Scenario: Repository without books
+- **GIVEN** a books repository whose default-branch tip contains no books
+- **WHEN** the owner opens the home page
+- **THEN** the page shows the empty state "No books at the default-branch tip"
+
+#### Scenario: Books cannot be loaded
+- **GIVEN** a books repository whose tip cannot be extracted or read
+- **WHEN** the owner opens the home page
+- **THEN** the response status is 500 and the page says the books could not be loaded
+- **AND** the page does not say there are no books
+- **AND** the server log records the failure
+
 ## Related
 
 - The full contract: [docs/reader/SPEC.md](../../../docs/reader/SPEC.md)
