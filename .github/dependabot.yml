@@ -1,0 +1,107 @@
+# Version updates run every Monday at 09:00 Europe/Paris.
+# Each entry groups updates so Dependabot opens one pull request per group
+# instead of one pull request per package.
+#
+# npm groups split production and development dependencies, then minor+patch
+# from major, so a breaking bump is not mixed into a patch pull request.
+# Every semver class is in a group, so nothing falls through to a single-package
+# pull request. Groups apply to version updates only; security updates stay
+# individual.
+#
+# Docker image tags in this repo (node:22-bookworm-slim, postgres:16) are not
+# strict semver, so those entries group every image with patterns rather than
+# update-types. dependency-type is npm-only and is not set on Docker entries.
+#
+# GitHub Actions is omitted. Workflow sources live in deploy/workflows/ and are
+# copied into .github/workflows by hand; that directory is not in git. The
+# github-actions ecosystem only reads .github/workflows and a root action.yml.
+# The postgres:16 service image in deploy/workflows/ci.yml is outside both the
+# docker and docker-compose ecosystems for the same reason.
+
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    groups:
+      production-minor-and-patch:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      development-minor-and-patch:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+      production-major:
+        dependency-type: "production"
+        update-types:
+          - "major"
+      development-major:
+        dependency-type: "development"
+        update-types:
+          - "major"
+
+  # Specs site. package.json currently has production dependencies only.
+  # Development groups stay so a later devDependency is still grouped.
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    groups:
+      production-minor-and-patch:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      development-minor-and-patch:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+      production-major:
+        dependency-type: "production"
+        update-types:
+          - "major"
+      development-major:
+        dependency-type: "development"
+        update-types:
+          - "major"
+
+  # Dockerfile at the repository root (node:22-bookworm-slim).
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    groups:
+      container-images:
+        patterns:
+          - "*"
+
+  # docker-compose.yml and docker-compose.prod.yml (postgres:16).
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    groups:
+      compose-images:
+        patterns:
+          - "*"
