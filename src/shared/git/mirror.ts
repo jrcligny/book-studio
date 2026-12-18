@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitEnv } from './credentials.ts';
 import { git, gitSucceeds, markSafe } from './run.ts';
@@ -116,8 +117,20 @@ export class GitMirror {
   /** Extract a tree to dest. Cached by the caller. */
   archive(sha: string, dest: string): void {
     mkdirSync(dest, { recursive: true });
-    const tar = execFileSync('git', ['archive', sha], { cwd: this.opts.path, env: gitEnv(this.opts) });
-    execFileSync('tar', ['-x', '-C', dest], { input: tar });
+    // git writes the tar straight to a file, so the archive is never buffered in Node
+    // (a piped execFileSync fails with ENOBUFS once the output passes 1 MiB).
+    const tmp = mkdtempSync(join(tmpdir(), 'books-archive-'));
+    const tar = join(tmp, 'tree.tar');
+    try {
+      execFileSync('git', ['archive', '--format=tar', '--output=' + tar, sha], {
+        cwd: this.opts.path,
+        env: gitEnv(this.opts),
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      execFileSync('tar', ['-x', '-f', tar, '-C', dest], { stdio: ['ignore', 'ignore', 'pipe'] });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
     writeFileSync(join(dest, '.extracted'), sha);
   }
 }

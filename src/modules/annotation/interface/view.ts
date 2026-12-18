@@ -26,8 +26,12 @@ export async function shell(cfg: AppConfig): Promise<ShellData> {
   if (repo.tip && cfg.booksPath) {
     try {
       books = bookCatalog(cfg).books(repo.tip);
-    } catch {
-      books = [];
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error(
+        JSON.stringify({ level: 'error', message: 'failed to load books', tip: repo.tip, books_path: cfg.booksPath, detail }),
+      );
+      throw err;
     }
   }
   const counts = await withTx((c) => shellCounts(annotationRepo(c, cfg)));
