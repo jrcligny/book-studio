@@ -2,6 +2,11 @@
 # Each entry groups updates so Dependabot opens one pull request per group
 # instead of one pull request per package.
 #
+# cooldown.default-days: 7 delays version updates until a release is 7 days old.
+# npm, Docker, and Docker Compose all support default-days. Cooldown does not
+# apply to security updates. SemVer-specific cooldown days are omitted: Docker
+# and Docker Compose do not support them, and default-days covers every entry.
+#
 # npm groups split production and development dependencies, then minor+patch
 # from major, so a breaking bump is not mixed into a patch pull request.
 # Every semver class is in a group, so nothing falls through to a single-package
@@ -28,6 +33,8 @@ updates:
       time: "09:00"
       timezone: "Europe/Paris"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       production-minor-and-patch:
         dependency-type: "production"
@@ -58,6 +65,8 @@ updates:
       time: "09:00"
       timezone: "Europe/Paris"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       production-minor-and-patch:
         dependency-type: "production"
@@ -87,6 +96,8 @@ updates:
       time: "09:00"
       timezone: "Europe/Paris"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       container-images:
         patterns:
@@ -101,6 +112,8 @@ updates:
       time: "09:00"
       timezone: "Europe/Paris"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       compose-images:
         patterns:
