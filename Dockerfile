@@ -2,7 +2,7 @@
 # Coolify v4 builds this file. Do not deploy docker-compose.yml.
 # Traefik terminates HTTPS. The process speaks HTTP on PORT (default 3000).
 
-FROM node:22-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -15,7 +15,7 @@ COPY docs/annotations/annotation-event.schema.json ./docs/annotations/annotation
 RUN npm run build \
   && npm prune --omit=dev
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
