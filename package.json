@@ -44,7 +44,7 @@
     "diff-match-patch": "^1.0.5",
     "github-slugger": "^2.0.0",
     "hast-util-to-string": "^3.0.1",
-    "lucide-react": "^1.90.0",
+    "lucide-react": "^1.91.0",
     "pg": "^8.16.3",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
