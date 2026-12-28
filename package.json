@@ -70,7 +70,7 @@
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
     "rehype-parse": "^9.0.1",
-    "typescript": "^5.9.3",
+    "typescript": "^7.1.2",
     "typescript-eslint": "^8.76.0"
   }
 }
